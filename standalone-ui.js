@@ -26,6 +26,12 @@ async function start(){
  renderAll();$('mobileAuth').classList.add('hidden');$('mobileApp').classList.remove('hidden');
  if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
 }
+window.addEventListener('nova-cloud-refreshed',async()=>{
+ const profile=await getProfile();
+ if(!profile)return;
+ state.profile=profile;$('mobileBusiness').textContent=profile.businessName;
+ fillProfile();renderAll();
+});
 const setup=$('mobileAuthForm');setup.innerHTML=form('localSetup');$('mobileAuthMsg').textContent='Abriendo almacenamiento…';
 const setupBtn=setup.querySelector('button[type=submit]');setupBtn.disabled=false;
 setup.addEventListener('input',()=>{setup.dataset.dirty='true';});

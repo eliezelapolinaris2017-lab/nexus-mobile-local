@@ -15,3 +15,13 @@ button { color: white; background: #5944b4; font-weight: 700; min-height: 44px; 
 #customerIntake textarea, #customerIntake select { font: inherit; min-height: 44px; padding: 8px; border-radius: 8px; border: 1px solid #a0a0bf; }
 #portalSections section + section { margin-top: 24px; }
 #portalSections article p { margin: 4px 0 0; }
+
+#teamOfficeDialog { width: min(550px, calc(100% - 28px)); max-height: calc(100dvh - 28px); border: 1px solid #e1def4; border-radius: 16px; padding: 20px; color: #1e2440; }
+#teamOfficeDialog::backdrop { background: #19163488; }
+#teamOfficeForm { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; }
+#teamOfficeForm [data-office-fields] { display: grid; gap: 10px; }
+#teamOfficeForm fieldset { border: 1px solid #e1def4; border-radius: 10px; display: grid; gap: 6px; min-width: 0; }
+#teamOfficeForm textarea { font: inherit; padding: 7px; border-radius: 8px; border: 1px solid #a0a0bf; }
+#teamOfficeForm [role=alert]:empty { display: none; }
+.office-dialog-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.office-dialog-top h2 { margin: 0; }

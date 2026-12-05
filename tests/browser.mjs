@@ -22,7 +22,9 @@ for(const engine of [chromium,webkit]){
  try{
  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});const page=await context.newPage();const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message);});page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('BROWSER:',m.type(),m.text());});page.on('dialog',d=>d.type()==='prompt'?d.accept('Efectivo'):d.accept());
 
- const fakeOwner='11111111-1111-4111-8111-111111111111',cloudRows=[],invites=new Map(),quoteShares=new Map(),customerChannels=new Map(),serviceRequests=[],teamMembers=[];let resendCount=0;
+ const fakeOwner='11111111-1111-4111-8111-111111111111',cloudRows=[],invites=new Map(),quoteShares=new Map(),customerChannels=new Map(),serviceRequests=[],teamMembers=[];let resendCount=0,teamRole='accountant',stripeConfigured=false;
+ const officeAppointment={id:'appt-1',version:'v1',title:'Cita de oficina',date:'2026-12-05',time:'10:00',duration:60,technician:'Técnico A'};
+ const officeInvoice={id:'inv-1',version:'v1',number:'FAC-OFFICE',date:'2026-12-05',due:'2026-12-12',total:100,pricing:true,items:[{description:'Servicio de oficina',qty:1,price:100,discount:0,taxable:false}]};
  // Use an explicit in-page mock transport in both browsers, so a failed route
  // cannot send test credentials or records to the production Supabase project.
  await context.exposeBinding('__novaTestCloud',async (_source,request)=>{
@@ -41,8 +43,32 @@ for(const engine of [chromium,webkit]){
    return reply(teamMembers);
   }
   if(url.pathname==='/rest/v1/rpc/nova_team_read'){
-   if(!body.p_owner)return reply([{name:'Prueba Local',role:'accountant',owner:fakeOwner}]);
+   if(!body.p_owner)return reply([{name:'Prueba Local',role:teamRole,owner:fakeOwner}]);
+   if(teamRole==='office')return reply({business:'Prueba Local',role:'office'});
    return reply({business:'Prueba Local',role:'accountant',invoices:[{number:'FAC-1',date:'2026-12-01',tax:0,total:111.5,cost:50,status:'Pagada'}],payments:[{invoice:'FAC-1',date:'2026-12-01',amount:111.5,method:'ATH Móvil'}],purchases:[],expenses:[],supplierPayments:[],contracts:[]});
+  }
+  if(url.pathname==='/rest/v1/rpc/nova_office_list')return reply({appointments:[officeAppointment],invoices:[officeInvoice]});
+  if(url.pathname==='/rest/v1/rpc/nova_office_save'){
+   assert.equal(body.p_owner,fakeOwner);
+   if(body.p_kind==='services'){
+    assert.equal(body.p_id,officeAppointment.id);
+    assert.equal(body.p_version,'v1');
+    officeAppointment.time=body.p_changes.time;
+   }else{
+    assert.equal(body.p_id,officeInvoice.id);
+    assert.equal(body.p_changes.items[0].price,'115');
+    officeInvoice.total=115;
+    officeInvoice.notes=body.p_changes.notes;
+   }
+   return reply({changed:true});
+  }
+  if(url.pathname==='/rest/v1/rpc/nova_stripe_setup'){
+   if(body.p_signing_secret){assert.equal(body.p_url,'https://buy.stripe.com/test_placeholder');stripeConfigured=true;}
+   return reply({endpoint:fakeOwner,paymentUrl:stripeConfigured?'https://buy.stripe.com/test_placeholder':null,live:false,connected:stripeConfigured,events:[]});
+  }
+  if(url.pathname==='/rest/v1/rpc/nova_stripe_invoice_link'){
+   assert.equal(body.p_amount_cents,2500);
+   return reply({url:'https://buy.stripe.com/test_placeholder?client_reference_id=invoice-reference',live:false,cents:body.p_amount_cents});
   }
   if(url.pathname==='/rest/v1/nova_public_channels'){
    const id=url.searchParams.get('channel_id')?.slice(3);
@@ -407,6 +433,38 @@ for(const engine of [chromium,webkit]){
  await counterPage.getByRole('button',{name:'Exportar CSV'}).click();
  assert.match((await teamCsv).suggestedFilename(),/^nova-contable-.*\.csv$/);
  await counterPage.close();
+ teamRole='office';
+ const officePage=await context.newPage();
+ await officePage.goto(base+'team-public.html');
+ await officePage.locator('#teamLogin [name=email]').fill('office@example.com');
+ await officePage.locator('#teamLogin [name=password]').fill('test-password');
+ await officePage.locator('#teamLogin button').click();
+ await officePage.getByRole('button',{name:'Editar cita'}).click();
+ await officePage.locator('#teamOfficeForm [name=time]').fill('12:30');
+ await officePage.getByRole('button',{name:'Guardar cambios'}).click();
+ await officePage.locator('#teamView').getByText(/12:30/).waitFor();
+ await officePage.getByRole('button',{name:'Editar factura'}).click();
+ await officePage.locator('#teamOfficeForm [name=price-0]').fill('115');
+ await officePage.locator('#teamOfficeForm [name=notes]').fill('Editada desde oficina');
+ await officePage.getByRole('button',{name:'Guardar cambios'}).click();
+ await officePage.locator('#teamView').getByText(/\$115.00/).waitFor();
+ await officePage.close();
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.locator('#mMore [data-tab=mStripeReconciliation]').click();
+ await page.waitForFunction(()=>document.querySelector('#stripeWebhookUrl').value.includes('nova-stripe-webhook?connection='));
+ await page.locator('#stripeReconciliationForm [name=url]').fill('https://buy.stripe.com/test_placeholder');
+ await page.locator('#stripeReconciliationForm [name=secret]').fill('webhook-signing-placeholder');
+ await page.locator('#stripeReconciliationForm button[type=submit]').click();
+ await page.waitForFunction(()=>document.querySelector('#stripeReconciliationStatus').textContent.includes('Configuración de prueba'));
+ assert.equal(await page.locator('#stripeReconciliationForm [name=secret]').inputValue(),'');
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.locator('#mMore [data-tab=mReceivable]').click();
+ await page.locator('#mReceivableList [data-invoice-stripe]').first().click();
+ await page.locator('#stripeInvoiceForm [name=amount]').fill('25');
+ await page.locator('#stripeInvoiceForm button[type=submit]').click();
+ await page.waitForFunction(()=>document.querySelector('#stripeInvoiceUrl').value.includes('client_reference_id=invoice-reference'));
+ await page.locator('#stripeInvoiceClose').click();
+
  assert.deepEqual(errors,[]);console.log(engine.name()+': configuración, factura, cobro, trabajo, respaldo y creación offline correctos');
  }finally{disconnected=false;await browser.close();}
 }

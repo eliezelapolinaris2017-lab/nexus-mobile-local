@@ -19,6 +19,10 @@ const LEGACY='nexus-local-confirmations-config-v1';
 export const PROJECT_REF='cgpfpxueqciefclonghz';
 let ready=false,openApp=null,transitioning=false;
 export const cloudReady=()=>ready&&!!session;
+export async function stripeReconciliationRequest(action, body) {
+ if(!session||!['nova_stripe_setup','nova_stripe_invoice_link'].includes(action))throw Error('Inicia sesión para configurar los cobros.');
+ return request('/rest/v1/rpc/'+action,{method:'POST',access:await access(),body});
+}
 export async function customerAccessRequest(table, path = '', options = {}) {
  if (!session || !['nova_public_channels','nova_service_requests','nova_team_members'].includes(table)) throw Error('Inicia sesión para gestionar enlaces y solicitudes.');
  let body=options.body;
@@ -135,7 +139,19 @@ async function sync({initial=false}={}){
   }
   if(!remote)throw Error('No se encontró la copia vinculada. No se reemplazará automáticamente.');
   const dirty=local.revision!==local.binding.syncedRevision;
-  if(Number(remote.revision)!==local.binding.version){paint(dirty?'Conflicto: hay cambios en este dispositivo y en la nube. Exporta un respaldo local antes de recuperar la nube.':'Hay una versión más reciente en Supabase. Pulsa Recuperar datos cuando termines de editar.');return;}
+  if(Number(remote.revision)!==local.binding.version){
+   const safeView=()=>!document.querySelector('dialog[open]')&&['mDashboard','mInvoices','mHistory','mReceivable'].includes(document.querySelector('.mobile-view.active')?.id);
+   if(!dirty&&safeView()){
+    const newer=await getRow(owner,true);
+    if(newer&&safeView()&&session?.user.id===owner){
+     await applyCloudSnapshot(newer.snapshot,owner,Number(newer.revision),local.revision);
+     window.dispatchEvent(new Event('nova-cloud-refreshed'));
+     synced(newer);return;
+    }
+   }
+   paint(dirty?'Conflicto: hay cambios en este dispositivo y en la nube. Exporta un respaldo local antes de recuperar la nube.':'Hay una versión más reciente en Supabase. Regresa al inicio cuando termines de editar.');
+   return;
+  }
   if(!dirty){synced(remote);return;}
   paint('Guardando cambios en Supabase…');
   const result=await request(rowPath(owner)+'&revision=eq.'+local.binding.version+'&select=revision,updated_at',{method:'PATCH',access:await access(),prefer:'return=representation',body:{snapshot:local.snapshot}});

@@ -8,6 +8,7 @@ import { createFinance } from './finance.js';
 import { renderInvoicePdf } from './invoice-pdf.js';
 import { setupHvac } from './hvac-codes.js';
 import { setupRefrigerants } from './refrigerants.js';
+import { createStripeReconciliation } from './stripe-reconciliation.js';
 import { createTeam } from './team.js';
 import { createCustomerAccess } from './customer-access.js';
 import { createQuotes } from './quotes.js';
@@ -108,10 +109,10 @@ let documentOrigin=null;
 function switchTab(id){
   if (!document.getElementById(id)?.classList.contains('mobile-view')) return;
   viewMemory.save();
-  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mCatalog:'Catálogo',mContracts:'Contratos',mQuotes:'Cotizaciones',mRecords:'Buscar registros',mCustomerAccess:'Solicitudes y portal',mTeam:'Acceso de equipo',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
+  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mCatalog:'Catálogo',mContracts:'Contratos',mQuotes:'Cotizaciones',mRecords:'Buscar registros',mCustomerAccess:'Solicitudes y portal',mTeam:'Acceso de equipo',mStripeReconciliation:'Conciliación Stripe',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
   document.querySelector('.mobile-top p').textContent = titles[id] || 'Nexus Mobile Local';
   document.querySelectorAll('.mobile-tabs button').forEach(b => {
-    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mCatalog','mContracts','mQuotes','mRecords','mCustomerAccess','mTeam','mAlerts','mFinance'].includes(id));
+    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mCatalog','mContracts','mQuotes','mRecords','mCustomerAccess','mTeam','mStripeReconciliation','mAlerts','mFinance'].includes(id));
     b.setAttribute('aria-current', selected ? 'page' : 'false');
   });
   document.querySelectorAll('.mobile-view').forEach(v => v.classList.toggle('active', v.id === id));
@@ -124,6 +125,7 @@ function switchTab(id){
   if(id==='mRecords')renderGlobalSearch();
   if(id==='mCustomerAccess')customerAccess?.open();
   if(id==='mTeam')team?.open();
+  if(id==='mStripeReconciliation')stripeReconciliation?.open();
   if(id==='mAgenda'){agenda.render();agenda.refreshConfirmations();}if(id==='mAlerts')alertCenter.render();if(id==='mFinance')finance.render();
 }
 
@@ -138,6 +140,8 @@ document.addEventListener('click', async e => {
   const editInv=e.target.closest('[data-edit-invoice]');if(editInv){editMobileInvoice(editInv.dataset.editInvoice);return;}
   if(e.target.closest('#mCancelInvoiceEdit')){const back=invoiceEditReturnView;resetMobileInvoiceEditor();if(back)switchTab(back);return;}
   const shareInv = e.target.closest('[data-share-invoice]'); if(shareInv){ shareInvoice(shareInv.dataset.shareInvoice); return; }
+  const stripe = e.target.closest('[data-invoice-stripe]');
+  if (stripe) { stripeReconciliation?.openInvoice(stripe.dataset.invoiceStripe); return; }
   const partial = e.target.closest('[data-partial-payment]');
   if (partial) { openPartialPayment(partial.dataset.partialPayment); return; }
   const pay = e.target.closest('[data-mark-paid]'); if(pay){ await markInvoicePaid(pay.dataset.markPaid); return; }
@@ -797,7 +801,7 @@ function renderMobileTools(){
   const invoices=sorted(state.invoices).filter(i=>!['Cancelada','Borrador'].includes(invoiceStatus(i))&&invoiceBalance(i)>0);
   $('mReceivableTotal').textContent=money(invoices.reduce((a,i)=>a+invoiceBalance(i),0))+' pendiente · '+invoices.length+' facturas';
   const filtered=invoices.filter(i=>normalizeClientSearch([i.number,i.clientName,clientBy(i.clientId).name].join(' ')).includes(q));
-  $('mReceivableList').innerHTML=filtered.length?filtered.map(i=>`<article class="row-card"><div class="top"><div><h4>${esc(i.clientName||clientBy(i.clientId).name||'Cliente')}</h4><p>${esc(i.number||'Factura')} · Vence ${esc(i.dueDate||'Sin fecha')}</p></div>${statusBadge(invoiceStatus(i))}</div><p>Balance <b>${money(invoiceBalance(i))}</b></p><div class="actions"><button data-edit-invoice="${esc(i.id)}" type="button">Editar factura</button><button data-view-invoice="${esc(i.id)}" type="button">Ver factura</button><button data-share-invoice="${esc(i.id)}" type="button">Compartir</button><button data-partial-payment="${esc(i.id)}" type="button">Registrar abono</button><button data-mark-paid="${esc(i.id)}" type="button">Saldar factura</button></div></article>`).join(''):'<div class="empty">No hay balances para esta búsqueda.</div>';
+  $('mReceivableList').innerHTML=filtered.length?filtered.map(i=>`<article class="row-card"><div class="top"><div><h4>${esc(i.clientName||clientBy(i.clientId).name||'Cliente')}</h4><p>${esc(i.number||'Factura')} · Vence ${esc(i.dueDate||'Sin fecha')}</p></div>${statusBadge(invoiceStatus(i))}</div><p>Balance <b>${money(invoiceBalance(i))}</b></p><div class="actions"><button data-edit-invoice="${esc(i.id)}" type="button">Editar factura</button><button data-view-invoice="${esc(i.id)}" type="button">Ver factura</button><button data-share-invoice="${esc(i.id)}" type="button">Compartir</button><button data-invoice-stripe="${esc(i.id)}" type="button">Cobrar por Stripe</button><button data-partial-payment="${esc(i.id)}" type="button">Registrar abono</button><button data-mark-paid="${esc(i.id)}" type="button">Saldar factura</button></div></article>`).join(''):'<div class="empty">No hay balances para esta búsqueda.</div>';
 }
 
 let partialPaymentInvoice = '';
@@ -951,6 +955,7 @@ $('mReceivableSearch')?.addEventListener('input',renderMobileTools);
 $('mFollowSearch')?.addEventListener('input',renderFollowups);
 setupHvac($,esc);
 setupRefrigerants($);
+const stripeReconciliation=$('mStripeReconciliation')?createStripeReconciliation({$,money,invoiceById:id=>state.invoices.find(invoice=>invoice.id===id),invoiceBalance,showMobileNotice}):null;
 const team = $('mTeam') ? createTeam({ $,esc,showMobileNotice }) : null;
 const customerAccess = $("mCustomerAccess") ? createCustomerAccess({ $,state,esc,clientBy,showMobileNotice,remember: link => addDoc(colRef('customerLinks'),link),startClient: entry=>{
   switchTab('mClients');

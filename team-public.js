@@ -1,3 +1,5 @@
+import { createOfficeEditor } from './team-office.js';
+
 const api = 'sb_publishable_C80PjdtDeDfIT2z5EnUh5g_CiOUlUoG';
 const base = 'https://cgpfpxueqciefclonghz.supabase.co';
 const $ = id=>document.getElementById(id);
@@ -14,10 +16,14 @@ async function post(path,body,authenticated=false) {
   const headers={'Content-Type':'application/json',apikey:api};
   if(authenticated)headers.Authorization='Bearer '+session;
   const response=await fetch(base+path,{method:'POST',headers,body:JSON.stringify(body)});
-  if(!response.ok)throw Error(authenticated?'No se pudo consultar el acceso. Inicia sesión de nuevo si expiró.':'Verifica el correo, la contraseña y la confirmación de tu cuenta.');
+  if(!response.ok){
+    const payload=await response.json().catch(()=>null);
+    throw Error(authenticated?payload?.message||'No se pudo consultar el acceso. Inicia sesión de nuevo si expiró.':'Verifica el correo, la contraseña y la confirmación de tu cuenta.');
+  }
   return response.json();
 }
 const query=(proc,body)=>post('/rest/v1/rpc/'+proc,body,true);
+const office=createOfficeEditor({query,owner:()=>company.value,status,reload:showCompany});
 
 function records(title,rows,format,action) {
   const part=document.createElement('section');
@@ -124,8 +130,15 @@ async function showCompany() {
     status.textContent=result.business+' · '+roleNames[result.role];
     if(result.role==='accountant')accountant(result);
     else {
-      target.append(records('Citas y trabajos',result.appointments,row=>[row.title||'Servicio',row.date,row.time,row.status,row.zone,row.technician,row.client,row.address,row.phone]));
-      if(result.role==='office')target.append(records('Facturas',result.officeInvoices,row=>[row.number||'Factura',row.date,row.status,row.client,money.format(row.total)]));
+      const appointment=row=>[row.title||'Servicio',row.date,row.time,row.status,row.zone,row.technician,row.client,row.address,row.phone];
+      if(result.role==='office'){
+        const page=await query('nova_office_list',{p_owner:activeCompany});
+        if(session!==activeSession||company.value!==activeCompany)return;
+        if(!page){status.textContent='El acceso de oficina ya no está disponible.';return;}
+        target.append(records('Citas y trabajos',page.appointments,appointment,(card,row)=>card.append(office.button('services',row))),
+          records('Facturas',page.invoices,row=>[row.number||'Factura',row.date,row.status,row.client,money.format(row.total)],
+          (card,row)=>card.append(office.button('invoices',row))));
+      }else target.append(records('Citas y trabajos',result.appointments,appointment));
     }
   } catch(error){status.textContent=error.message;}
 }
@@ -150,5 +163,5 @@ login.addEventListener('submit',async event=>{
 company.addEventListener('change',showCompany);
 $('teamReload').addEventListener('click',showCompany);
 $('teamLogout').addEventListener('click',()=>{
-  session=null;businesses=[];company.replaceChildren();$('teamView').replaceChildren();content.hidden=true;login.hidden=false;status.textContent='';
+  office.close();session=null;businesses=[];company.replaceChildren();$('teamView').replaceChildren();content.hidden=true;login.hidden=false;status.textContent='';
 });

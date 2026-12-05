@@ -25,6 +25,14 @@
       <div id="teamView"></div>
     </section>
   </main>
+  <dialog id="teamOfficeDialog" aria-labelledby="teamOfficeTitle">
+    <form id="teamOfficeForm">
+      <div class="office-dialog-top"><h2 id="teamOfficeTitle"></h2><button id="teamOfficeClose" type="button">Cerrar</button></div>
+      <div data-office-fields></div>
+      <p role="alert"></p>
+      <button type="submit">Guardar cambios</button>
+    </form>
+  </dialog>
   <script src="vendor/jspdf.umd.min.js"></script>
   <script type="module" src="team-public.js"></script>
 </body>

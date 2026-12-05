@@ -93,7 +93,8 @@
 <button data-tab="mFollowups" data-icon="clock" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0"/></svg><b>Seguimientos</b><small>Recordatorios y clientes</small></button>
 <button data-tab="mHistory" data-icon="history" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6 M3 10a9 9 0 1 1 1 8 M12 7v5l4 2"/></svg><b>Historial</b><small>Consulta tu operación</small></button>
 <button data-tab="mHvac" data-icon="diagnostic" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M7 11h2l1.5-3 2 5 1.5-2h1"/></svg><b>Códigos HVAC</b><small>Diagnóstico por marca y código</small></button>
-<button data-tab="mTeam" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="18" cy="9" r="2"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-6a4 4 0 0 1 4 4v2"/></svg><b>Acceso de equipo</b><small>Permisos de consulta por perfil</small></button>
+<button data-tab="mStripeReconciliation" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h5"/></svg><b>Conciliación Stripe</b><small>Enlaces de facturas y cobros confirmados</small></button>
+<button data-tab="mTeam" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="18" cy="9" r="2"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-6a4 4 0 0 1 4 4v2"/></svg><b>Acceso de equipo</b><small>Permisos de consulta y edición</small></button>
 <button data-tab="mCustomerAccess" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v14H4z M4 6l8 7 8-7"/></svg><b>Solicitudes y portal</b><small>Seguimiento y acceso de clientes</small></button>
 <button data-tab="mRecords" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><b>Buscar registros</b><small>Clientes, equipos, trabajos y facturas</small></button>
 <button data-tab="mQuotes" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 3h14v18H5z M8 7h8m-8 5h8m-8 5h4"/></svg><b>Cotizaciones</b><small>Propuestas y aprobación por enlace</small></button>
@@ -153,8 +154,39 @@
     </dialog>
     <section id="mReceivable" class="mobile-view"><div class="field-heading"><span>COBROS</span><h2>Cuentas por cobrar</h2><p id="mReceivableTotal"></p></div><input id="mReceivableSearch" class="search" type="search" placeholder="Buscar cliente o factura" aria-label="Buscar balances"><div id="mReceivableList" class="mobile-list"></div></section>
     <section id="mHvac" class="mobile-view"><div class="field-heading"><span>HVAC / DIAGNÓSTICO TÉCNICO</span><h2>Códigos de avería.</h2><p>Consulta referencias de equipos de refrigeración y aire acondicionado, incluso sin internet.</p></div><div class="hvac-search mobile-card"><label for="hvacQuery">Código o síntoma</label><input id="hvacQuery" type="search" placeholder="Ej. E1, PC04, CH05, sensor…" autocomplete="off" autocapitalize="characters"><label>Fabricante<select id="hvacBrand"><option value="">Todas las marcas</option></select></label><label>Sistema afectado<select id="hvacCategory"><option value="">Todas las categorías</option></select></label><button id="hvacClear" type="button">Limpiar búsqueda</button></div><div class="hvac-disclaimer"><b>Referencia técnica, no diagnóstico definitivo.</b> Un código puede variar entre series y modelos de una misma marca. Confirma la placa y el manual exactos. Aísla la energía y respeta la descarga de capacitores. No anules protecciones.</div><p id="hvacCount" role="status" aria-live="polite"></p><div id="hvacResults" class="mobile-list"></div><button id="hvacMore" type="button" hidden>Ver más códigos</button></section>
+    <section id="mStripeReconciliation" class="mobile-view">
+      <div class="field-heading"><span>COBROS</span><h2>Conciliación Stripe<span class="nova-accent">.</span></h2><p>Usa un enlace por factura para registrar pagos confirmados por Stripe. Configura un Payment Link en USD que permita al cliente ingresar el importe.</p></div>
+      <div class="mobile-card field-card">
+        <label>URL del webhook<input id="stripeWebhookUrl" readonly></label>
+        <button id="stripeWebhookCopy" type="button">Copiar URL</button>
+        <p>En Stripe Workbench, registra la URL para los eventos checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed y charge.refunded.</p>
+        <form id="stripeReconciliationForm" class="mobile-form">
+          <label>Payment Link de Stripe<input name="url" type="url" placeholder="https://buy.stripe.com/..." required></label>
+          <label>Secreto de firma del webhook<input name="secret" type="password" autocomplete="off" placeholder="whsec_…" required></label>
+          <button class="primary" type="submit">Guardar conexión</button>
+        </form>
+        <p id="stripeReconciliationStatus" role="status"></p>
+      </div>
+      <div class="mobile-card field-card">
+        <div class="section-row"><h3>Eventos recientes</h3><button id="stripeReconciliationRefresh" type="button">Actualizar</button></div>
+        <div id="stripeReconciliationEvents" class="mobile-list"></div>
+      </div>
+    </section>
+    <dialog id="stripeInvoiceDialog" class="agenda-editor" aria-labelledby="stripeInvoiceTitle">
+      <form id="stripeInvoiceForm" class="mobile-form">
+        <div class="section-row"><h3 id="stripeInvoiceTitle">Preparar cobro Stripe</h3><button id="stripeInvoiceClose" type="button">Cerrar</button></div>
+        <p id="stripeInvoiceBalance"></p>
+        <label>Importe del cobro ($)<input name="amount" type="number" min=".01" step=".01" inputmode="decimal" required></label>
+        <button class="primary" type="submit">Preparar enlace</button>
+        <p id="stripeInvoiceFeedback" role="status"></p>
+        <div id="stripeInvoiceResult" hidden>
+          <label>Enlace para el cliente<input id="stripeInvoiceUrl" readonly></label>
+          <button id="stripeInvoiceCopy" type="button">Copiar enlace</button>
+        </div>
+      </form>
+    </dialog>
     <section id="mTeam" class="mobile-view">
-      <div class="field-heading"><span>ADMINISTRACIÓN</span><h2>Acceso de equipo<span class="nova-accent">.</span></h2><p>Autoriza la consulta por correo para técnicos, oficina y contador.</p></div>
+      <div class="field-heading"><span>ADMINISTRACIÓN</span><h2>Acceso de equipo<span class="nova-accent">.</span></h2><p>Autoriza el acceso por correo. Oficina puede editar citas y facturas. Técnico y contador tienen acceso de consulta a sus áreas.</p></div>
       <form id="teamInviteForm" class="mobile-card mobile-form">
         <label>Correo de la cuenta de Nova<input name="email" type="email" maxlength="254" required></label>
         <label>Perfil<select name="role"><option value="technician">Técnico</option><option value="office">Oficina</option><option value="accountant">Contador</option></select></label>
