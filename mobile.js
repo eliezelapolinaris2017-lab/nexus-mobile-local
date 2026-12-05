@@ -1,6 +1,6 @@
 import { searchClients, normalizeClientSearch } from './client-search.js';
 import { createViewMemory } from './ui-context.js';
-import { collection,doc,addDoc,updateDoc,deleteDoc,onSnapshot,serverTimestamp,nextInvoiceNumber,createInvoiceWithPayment,settleInvoice,finishMaintenanceFollowup } from './local-db.js';
+import { collection,doc,addDoc,updateDoc,deleteDoc,onSnapshot,serverTimestamp,nextInvoiceNumber,createInvoiceWithPayment,settleInvoice,recordInvoicePayment,finishMaintenanceFollowup } from './local-db.js';
 import { setupStandalone } from './standalone-ui.js';
 import { createAgenda } from './agenda.js';
 import { createAlertCenter } from './alerts.js';
@@ -8,6 +8,7 @@ import { createFinance } from './finance.js';
 import { renderInvoicePdf } from './invoice-pdf.js';
 import { setupHvac } from './hvac-codes.js';
 import { setupRefrigerants } from './refrigerants.js';
+import { createFieldWork } from './field-work.js';
 import {maintenanceKind,maintenanceMessage,addMonthsClamped} from './maintenance.js';
 const APP_VERSION = 'NOVA 3.2.2 HVAC';
 let deferredInstallPrompt = null;
@@ -33,8 +34,8 @@ const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + Number(n |
 const plusMonths = (date, months = 6) => addMonthsClamped(date||today(),Number(months||6));
 
 let unsub = [];
-let state = { profile:null, clients:[], services:[], quotes:[], followups:[], invoices:[], payments:[], assets:[], contracts:[], expenses:[], suppliers:[], purchases:[], purchasePayments:[], inventory:[], stockUsage:[] };
-const COLS = ['clients', 'services', 'quotes', 'followups', 'invoices', 'payments', 'assets', 'contracts','expenses','suppliers','purchases','purchasePayments','inventory','stockUsage'];
+let state = { profile:null, clients:[], services:[], quotes:[], followups:[], invoices:[], payments:[], assets:[], contracts:[], expenses:[], suppliers:[], purchases:[], purchasePayments:[], inventory:[], stockUsage:[], fieldReports:[] };
+const COLS = ['clients', 'services', 'quotes', 'followups', 'invoices', 'payments', 'assets', 'contracts','expenses','suppliers','purchases','purchasePayments','inventory','stockUsage','fieldReports'];
 function uid(){ return 'local'; }
 function colRef(c){ return collection(db, 'users', uid(), c); }
 function docRef(c, id){ return doc(db, 'users', uid(), c, id); }
@@ -103,15 +104,16 @@ let documentOrigin=null;
 function switchTab(id){
   if (!document.getElementById(id)?.classList.contains('mobile-view')) return;
   viewMemory.save();
-  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
+  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
   document.querySelector('.mobile-top p').textContent = titles[id] || 'Nexus Mobile Local';
   document.querySelectorAll('.mobile-tabs button').forEach(b => {
-    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mAlerts','mFinance'].includes(id));
+    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mAlerts','mFinance'].includes(id));
     b.setAttribute('aria-current', selected ? 'page' : 'false');
   });
   document.querySelectorAll('.mobile-view').forEach(v => v.classList.toggle('active', v.id === id));
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   viewMemory.recall();
+  if(id==='mField')fieldWork?.render();
   if(id==='mAgenda'){agenda.render();agenda.refreshConfirmations();}if(id==='mAlerts')alertCenter.render();if(id==='mFinance')finance.render();
 }
 
@@ -126,6 +128,8 @@ document.addEventListener('click', async e => {
   const editInv=e.target.closest('[data-edit-invoice]');if(editInv){editMobileInvoice(editInv.dataset.editInvoice);return;}
   if(e.target.closest('#mCancelInvoiceEdit')){const back=invoiceEditReturnView;resetMobileInvoiceEditor();if(back)switchTab(back);return;}
   const shareInv = e.target.closest('[data-share-invoice]'); if(shareInv){ shareInvoice(shareInv.dataset.shareInvoice); return; }
+  const partial = e.target.closest('[data-partial-payment]');
+  if (partial) { openPartialPayment(partial.dataset.partialPayment); return; }
   const pay = e.target.closest('[data-mark-paid]'); if(pay){ await markInvoicePaid(pay.dataset.markPaid); return; }
   const view = e.target.closest('[data-view-invoice]'); if(view){ openInvoiceDoc(view.dataset.viewInvoice); return; }
   const st = e.target.closest('[data-invoice-status]'); if(st){ setInvoiceStatus(st.dataset.invoiceStatus); return; }
@@ -223,7 +227,7 @@ async function saveMobileFollowup(e){
 
 setupPwaInstall();
 function renderAll(){return viewMemory.preserve(()=>renderAllContent());}
-function renderAllContent(){ renderServices(); renderSelects(); renderDashboard(); renderInvoices(); renderFollowups(); renderClients(); renderHistory(); renderSyncDetails(); renderSummary(); renderMobileTools(); alertCenter.render(); finance.render(); }
+function renderAllContent(){ renderServices(); renderSelects(); renderDashboard(); renderInvoices(); renderFollowups(); renderClients(); renderHistory(); renderSyncDetails(); renderSummary(); renderMobileTools(); alertCenter.render(); finance.render(); if($("mField")?.classList.contains("active"))fieldWork?.render(); }
 function renderSelects(){
   const opts = state.clients.map(c => `<option value="${esc(c.id)}">${esc(c.name || 'Cliente')}</option>`).join('');
   ['mInvClient', 'mFollowClient'].forEach(id => { const el = $(id); if(el){ const prev = el.value; el.innerHTML = `<option value="">Seleccionar cliente</option>${opts}`; if(prev) el.value = prev; } });
@@ -408,7 +412,7 @@ function renderClients(){
   const q = String($('mClientSearch')?.value || '').toLowerCase();
   const rows = state.clients.filter(c => [c.name,c.phone,c.email,c.address].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(a.name||'').trim().localeCompare(String(b.name||'').trim(),'es',{sensitivity:'base'}));
   $('mClientCount').textContent = `${state.clients.length} clientes`;
-  $('mClientList').innerHTML = rows.length ? rows.map(c => { const invs = state.invoices.filter(i => i.clientId === c.id), fol = state.followups.filter(f => f.clientId === c.id); return `<div class="row-card nova-client-card"><div class="top"><div class="nova-record-title"><span class="nova-record-icon record-client" aria-hidden="true">${esc(String(c.name||'C').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><h4>${esc(c.name || 'Cliente')}</h4><p>${esc(c.phone || '')} ${c.email ? '· ' + esc(c.email) : ''}</p></div></div><span class="badge">${invs.length} fac.</span></div><p>${esc(c.address || c.city || '')}</p><div class="actions"><button data-new-invoice-client="${esc(c.id)}" type="button">Facturar</button><button data-client-history="${esc(c.id)}" type="button">Historial</button>${phoneLink(c) ? `<a href="${phoneLink(c)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<span class="badge">${fol.length} seg.</span></div></div>`; }).join('') : '<div class="empty">Sin clientes.</div>';
+  $('mClientList').innerHTML = rows.length ? rows.map(c => { const invs = state.invoices.filter(i => i.clientId === c.id), fol = state.followups.filter(f => f.clientId === c.id); return `<div class="row-card nova-client-card"><div class="top"><div class="nova-record-title"><span class="nova-record-icon record-client" aria-hidden="true">${esc(String(c.name||'C').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span><div><h4>${esc(c.name || 'Cliente')}</h4><p>${esc(c.phone || '')} ${c.email ? '· ' + esc(c.email) : ''}</p></div></div><span class="badge">${invs.length} fac.</span></div><p>${esc(c.address || c.city || '')}</p><div class="actions"><button data-new-invoice-client="${esc(c.id)}" type="button">Facturar</button><button data-field-client="${esc(c.id)}" type="button">Equipos</button><button data-client-history="${esc(c.id)}" type="button">Historial</button>${phoneLink(c) ? `<a href="${phoneLink(c)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<span class="badge">${fol.length} seg.</span></div></div>`; }).join('') : '<div class="empty">Sin clientes.</div>';
 }
 function renderHistory(){
   const q = String($('mHistorySearch')?.value || '').toLowerCase();
@@ -723,7 +727,7 @@ function renderServices(){
   }).sort((a,b)=>String(a.date || '9999').localeCompare(String(b.date || '9999')));
   $('mServiceList').innerHTML = rows.length ? rows.map(s=>{
     const c=clientBy(s.clientId), address=c.address || c.city || '', phone=String(c.phone || '').replace(/[^+0-9]/g,'');
-    return `<article class="row-card"><div class="top"><div><h4>${esc(s.title || s.serviceType || 'Servicio')}</h4><p>${esc(s.clientName || c.name || 'Cliente')}</p></div>${statusBadge(s.status || s.fields?.[3] || 'Programado')}</div><p>${esc(s.date || 'Sin fecha')} ${esc(s.time || '')}</p><p>${esc(address)}</p><div class="actions">${phone?`<a href="tel:${esc(phone)}">Llamar</a>`:''}${phoneLink(c)?`<a href="${phoneLink(c)}" target="_blank" rel="noopener">WhatsApp</a>`:''}${address?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}" target="_blank" rel="noopener">Ver ruta</a>`:''}<button data-local-complete="${esc(s.id)}" type="button">Completar</button><button data-new-invoice-client="${esc(s.clientId || '')}" data-invoice-service="${esc(s.id)}" type="button">Facturar trabajo</button></div></article>`;
+    return `<article class="row-card"><div class="top"><div><h4>${esc(s.title || s.serviceType || 'Servicio')}</h4><p>${esc(s.clientName || c.name || 'Cliente')}</p></div>${statusBadge(s.status || s.fields?.[3] || 'Programado')}</div><p>${esc(s.date || 'Sin fecha')} ${esc(s.time || '')}</p><p>${esc(address)}</p><div class="actions">${phone?`<a href="tel:${esc(phone)}">Llamar</a>`:''}${phoneLink(c)?`<a href="${phoneLink(c)}" target="_blank" rel="noopener">WhatsApp</a>`:''}${address?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}" target="_blank" rel="noopener">Ver ruta</a>`:''}<button data-field-work="${esc(s.id)}" type="button">Informe técnico</button><button data-local-complete="${esc(s.id)}" type="button">Completar</button><button data-new-invoice-client="${esc(s.clientId || '')}" data-invoice-service="${esc(s.id)}" type="button">Facturar trabajo</button></div></article>`;
   }).join('') : '<div class="empty">No hay trabajos pendientes para esta búsqueda.</div>';
 }
 $('mServiceSearch')?.addEventListener('input', renderServices);
@@ -779,13 +783,51 @@ function renderMobileTools(){
   const invoices=sorted(state.invoices).filter(i=>!['Cancelada','Borrador'].includes(invoiceStatus(i))&&invoiceBalance(i)>0);
   $('mReceivableTotal').textContent=money(invoices.reduce((a,i)=>a+invoiceBalance(i),0))+' pendiente · '+invoices.length+' facturas';
   const filtered=invoices.filter(i=>normalizeClientSearch([i.number,i.clientName,clientBy(i.clientId).name].join(' ')).includes(q));
-  $('mReceivableList').innerHTML=filtered.length?filtered.map(i=>`<article class="row-card"><div class="top"><div><h4>${esc(i.clientName||clientBy(i.clientId).name||'Cliente')}</h4><p>${esc(i.number||'Factura')} · Vence ${esc(i.dueDate||'Sin fecha')}</p></div>${statusBadge(invoiceStatus(i))}</div><p>Balance <b>${money(invoiceBalance(i))}</b></p><div class="actions"><button data-edit-invoice="${esc(i.id)}" type="button">Editar factura</button><button data-view-invoice="${esc(i.id)}" type="button">Ver factura</button><button data-share-invoice="${esc(i.id)}" type="button">Compartir</button><button data-mark-paid="${esc(i.id)}" type="button">Saldar factura</button></div></article>`).join(''):'<div class="empty">No hay balances para esta búsqueda.</div>';
+  $('mReceivableList').innerHTML=filtered.length?filtered.map(i=>`<article class="row-card"><div class="top"><div><h4>${esc(i.clientName||clientBy(i.clientId).name||'Cliente')}</h4><p>${esc(i.number||'Factura')} · Vence ${esc(i.dueDate||'Sin fecha')}</p></div>${statusBadge(invoiceStatus(i))}</div><p>Balance <b>${money(invoiceBalance(i))}</b></p><div class="actions"><button data-edit-invoice="${esc(i.id)}" type="button">Editar factura</button><button data-view-invoice="${esc(i.id)}" type="button">Ver factura</button><button data-share-invoice="${esc(i.id)}" type="button">Compartir</button><button data-partial-payment="${esc(i.id)}" type="button">Registrar abono</button><button data-mark-paid="${esc(i.id)}" type="button">Saldar factura</button></div></article>`).join(''):'<div class="empty">No hay balances para esta búsqueda.</div>';
 }
+
+let partialPaymentInvoice = '';
+const partialPaymentDialog = $('mPartialPaymentDialog');
+const partialPaymentForm = $('mPartialPaymentForm');
+function openPartialPayment(id) {
+  const invoice = state.invoices.find(row => row.id === id);
+  if (!partialPaymentDialog || !invoice || invoiceBalance(invoice) <= 0) return;
+  partialPaymentInvoice = id;
+  partialPaymentForm.reset();
+  const balance = invoiceBalance(invoice);
+  partialPaymentForm.elements.namedItem('amount').max = balance.toFixed(2);
+  const date = partialPaymentForm.elements.namedItem('date');
+  date.max = date.value = today();
+  $('mPartialPaymentBalance').textContent = [invoice.number, 'Balance ' + money(balance)].filter(Boolean).join(' · ');
+  $('mPartialPaymentError').textContent = '';
+  partialPaymentDialog.showModal();
+}
+$('mPartialPaymentClose')?.addEventListener('click', () => partialPaymentDialog.close());
+partialPaymentForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = partialPaymentForm.querySelector('[type=submit]');
+  if (button.disabled) return;
+  const values = new FormData(partialPaymentForm);
+  const amount = Number(values.get('amount'));
+  const note = [values.get('kind'), values.get('reference').trim()].filter(Boolean).join(' · ');
+  $('mPartialPaymentError').textContent = '';
+  button.disabled = true;
+  try {
+    await recordInvoicePayment(partialPaymentInvoice, { amount, date: values.get('date'), method: values.get('method'), note });
+    partialPaymentDialog.close();
+    showMobileNotice('Cobro de ' + money(amount) + ' registrado.', 'ok');
+  } catch (e) {
+    $('mPartialPaymentError').textContent = e.message || 'No se pudo registrar el cobro.';
+  } finally {
+    button.disabled = false;
+  }
+});
 
 $('mReceivableSearch')?.addEventListener('input',renderMobileTools);
 $('mFollowSearch')?.addEventListener('input',renderFollowups);
 setupHvac($,esc);
 setupRefrigerants($);
+const fieldWork = $("mField") ? createFieldWork({ $, state, esc, today, clientBy, switchTab, showMobileNotice, downloadPdfFile }) : null;
 
 $('mInvoicesSearch')?.addEventListener('input',()=>{mobileInvoiceListLimit=40;renderMobileInvoiceList();});
 $('mInvoicesStatus')?.addEventListener('change',()=>{mobileInvoiceListLimit=40;renderMobileInvoiceList();});

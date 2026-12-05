@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="finance.css" />
   <link rel="stylesheet" href="hvac.css" />
   <link rel="stylesheet" href="refrigerants.css" />
+  <link rel="stylesheet" href="field-work.css" />
 
 </head>
 <body>
@@ -92,6 +93,7 @@
 <button data-tab="mFollowups" data-icon="clock" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0"/></svg><b>Seguimientos</b><small>Recordatorios y clientes</small></button>
 <button data-tab="mHistory" data-icon="history" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6 M3 10a9 9 0 1 1 1 8 M12 7v5l4 2"/></svg><b>Historial</b><small>Consulta tu operación</small></button>
 <button data-tab="mHvac" data-icon="diagnostic" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M7 11h2l1.5-3 2 5 1.5-2h1"/></svg><b>Códigos HVAC</b><small>Diagnóstico por marca y código</small></button>
+<button data-tab="mField" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M9 5V3h6v2M8 10h8m-8 4h8m-8 4h5"/></svg><b>Equipos e informes</b><small>Expedientes y diagnóstico en campo</small></button>
 <button data-tab="mRefrigerants" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 15.5V5a4 4 0 0 1 8 0v10.5a6 6 0 1 1-8 0ZM12 9v9m4-11h4m-4 4h3"/><circle cx="12" cy="19" r="1.5"/></svg><b>Refrigerantes</b><small>Conversión de peso y tablas P–T</small></button>
 <button data-tab="mSync" data-icon="sync" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 0 1 16-5l2 3 M21 2v6h-6 M21 14a9 9 0 0 1-16 5l-2-3 M3 22v-6h6"/></svg><b>Configuración</b><small>Empresa y respaldo</small></button></div></section>
     <section id="mFinance" class="mobile-view"><div class="field-heading"><span>CONTROL FINANCIERO</span><h2>Finanzas<span class="nova-accent">.</span></h2><p>Tu dinero, tus costos y tus decisiones.</p></div>
@@ -109,8 +111,99 @@
 <div class="segmented agenda-filters" role="group" aria-label="Periodo de agenda"><button data-agenda-mode="day" class="active" type="button">Día</button><button data-agenda-mode="next" type="button">7 días</button><button data-agenda-mode="overdue" type="button">Atrasadas</button><button data-agenda-mode="all" type="button">Todas</button></div>
 <div class="section-row"><h3 id="agendaListTitle">Citas</h3><span id="agendaListCount" class="muted"></span></div><input id="agendaSearch" class="search" type="search" placeholder="Buscar cliente o servicio" aria-label="Buscar citas"><div id="mAgendaList" class="mobile-list"></div>
 <dialog id="agendaEditor" class="agenda-editor"><form id="agendaForm" class="mobile-form"><div class="section-row"><h3 id="agendaEditorTitle">Nueva cita</h3><button id="agendaClose" type="button" aria-label="Cerrar">✕</button></div><label>Cliente<select id="agendaClient" required></select></label><button id="agendaNewClient" type="button">+ Crear cliente</button><label>Servicio / asunto<input id="agendaTitle" required maxlength="160" placeholder="Ej. Instalación de equipo"></label><div class="two-col"><label>Fecha<input id="agendaDate" type="date" required></label><label>Hora<input id="agendaTime" type="time" required></label></div><label>Duración estimada<select id="agendaDuration"><option value="30">30 minutos</option><option value="60">1 hora</option><option value="90">1 hora y media</option><option value="120">2 horas</option><option value="180">3 horas</option><option value="240">4 horas</option><option value="480">8 horas</option></select></label><label>Dirección de la visita<input id="agendaAddress" placeholder="Dirección del cliente"></label><label>Notas<textarea id="agendaNote" rows="3"></textarea></label><p id="agendaError" role="alert"></p><button id="agendaSave" class="primary" type="submit">Guardar cita</button></form></dialog><dialog id="confirmShareDialog" class="agenda-editor"><div class="section-row"><h3>Enviar cita</h3><button id="confirmShareClose" type="button" aria-label="Cerrar">✕</button></div><p id="confirmShareStatus" role="status"></p><label for="confirmMessage">Mensaje preparado</label><textarea id="confirmMessage" rows="9" readonly></textarea><a id="confirmWhatsApp" class="confirm-whatsapp" target="_blank" rel="noopener noreferrer" hidden>Abrir WhatsApp</a><button id="confirmShareRetry" type="button">Generar enlace / reintentar</button></dialog></section>
+    <dialog id="mPartialPaymentDialog" class="agenda-editor" aria-labelledby="mPartialPaymentTitle">
+      <form id="mPartialPaymentForm" class="mobile-form">
+        <div class="section-row"><h3 id="mPartialPaymentTitle">Registrar cobro</h3><button type="button" id="mPartialPaymentClose">Cerrar</button></div>
+        <p id="mPartialPaymentBalance"></p>
+        <label>Tipo de cobro<select name="kind"><option>Abono</option><option>Depósito</option><option>Pago</option></select></label>
+        <label>Importe ($)<input name="amount" type="number" inputmode="decimal" required min="0.01" step="0.01"></label>
+        <label>Fecha del cobro<input name="date" type="date" required></label>
+        <label>Método de pago<select name="method" required><option>ATH Móvil</option><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option><option>Cheque</option><option>Otro</option></select></label>
+        <label>Referencia o nota<input name="reference" maxlength="140"></label>
+        <p id="mPartialPaymentError" role="alert"></p>
+        <button type="submit" class="primary">Guardar cobro</button>
+      </form>
+    </dialog>
     <section id="mReceivable" class="mobile-view"><div class="field-heading"><span>COBROS</span><h2>Cuentas por cobrar</h2><p id="mReceivableTotal"></p></div><input id="mReceivableSearch" class="search" type="search" placeholder="Buscar cliente o factura" aria-label="Buscar balances"><div id="mReceivableList" class="mobile-list"></div></section>
     <section id="mHvac" class="mobile-view"><div class="field-heading"><span>HVAC / DIAGNÓSTICO TÉCNICO</span><h2>Códigos de avería.</h2><p>Consulta referencias de equipos de refrigeración y aire acondicionado, incluso sin internet.</p></div><div class="hvac-search mobile-card"><label for="hvacQuery">Código o síntoma</label><input id="hvacQuery" type="search" placeholder="Ej. E1, PC04, CH05, sensor…" autocomplete="off" autocapitalize="characters"><label>Fabricante<select id="hvacBrand"><option value="">Todas las marcas</option></select></label><label>Sistema afectado<select id="hvacCategory"><option value="">Todas las categorías</option></select></label><button id="hvacClear" type="button">Limpiar búsqueda</button></div><div class="hvac-disclaimer"><b>Referencia técnica, no diagnóstico definitivo.</b> Un código puede variar entre series y modelos de una misma marca. Confirma la placa y el manual exactos. Aísla la energía y respeta la descarga de capacitores. No anules protecciones.</div><p id="hvacCount" role="status" aria-live="polite"></p><div id="hvacResults" class="mobile-list"></div><button id="hvacMore" type="button" hidden>Ver más códigos</button></section>
+    <section id="mField" class="mobile-view">
+      <div class="field-heading"><span>OPERACIONES HVAC</span><h2>Equipos e informes<span class="nova-accent">.</span></h2><p>Consulta el historial de cada unidad y documenta el trabajo en campo.</p></div>
+      <div class="mobile-card field-card">
+        <div class="section-row"><h3>Expedientes</h3><button type="button" id="fieldNewAsset" class="primary">Registrar equipo</button></div>
+        <div class="field-columns">
+          <label>Buscar equipo<input id="fieldSearch" type="search" placeholder="Cliente, dirección, modelo o serie"></label>
+          <label>Cliente<select id="fieldClientFilter"></select></label>
+        </div>
+        <div id="fieldAssetList" class="mobile-list"></div>
+      </div>
+      <div id="fieldHistoryPanel" class="mobile-card field-card" hidden>
+        <h3 id="fieldHistoryTitle" tabindex="-1"></h3>
+        <p id="fieldAssetMeta"></p><p id="fieldWarranty"></p><p id="fieldNextService"></p>
+        <img id="fieldPlate" class="field-plate" alt="Foto de la placa del equipo" hidden>
+        <div class="actions">
+          <button type="button" id="fieldEditAsset">Editar equipo</button>
+          <button type="button" id="fieldNewReport" class="primary">Nuevo informe</button>
+        </div>
+        <h3>Historial del equipo</h3><div id="fieldReports" class="mobile-list"></div>
+      </div>
+    </section>
+    <dialog id="fieldAssetDialog" class="agenda-editor field-dialog" aria-labelledby="fieldAssetDialogTitle">
+      <form id="fieldAssetForm" class="mobile-form">
+        <div class="section-row"><h3 id="fieldAssetDialogTitle">Registrar equipo</h3><button type="button" id="fieldAssetClose">Cerrar</button></div>
+        <label>Cliente<select name="clientId" required></select></label>
+        <label>Dirección de servicio<input name="address" maxlength="220" autocomplete="street-address"></label>
+        <label>Nombre o ubicación del equipo<input name="location" required maxlength="100" placeholder="Ej. Mini-split del cuarto principal"></label>
+        <div class="field-columns">
+          <label>Marca<input name="brand" maxlength="60"></label><label>Modelo<input name="model" maxlength="90"></label>
+          <label>Número de serie<input name="serial" maxlength="90"></label><label>Capacidad (BTU)<input name="btu" type="number" min="1" max="50000000" step="1"></label>
+          <label>Refrigerante<select name="refrigerant"><option value="">Seleccionar</option><option value="Otro">Otro</option></select></label>
+          <label>Instalado el<input name="installed" type="date"></label>
+          <label>Mantenimiento cada (meses)<input name="intervalMonths" type="number" min="1" max="120" step="1" value="6" required></label>
+        </div>
+        <details class="field-details"><summary>Garantías</summary>
+          <div class="field-columns">
+            <label>Piezas hasta<input name="partsWarranty" type="date"></label>
+            <label>Compresor hasta<input name="compressorWarranty" type="date"></label>
+            <label>Labor hasta<input name="laborWarranty" type="date"></label>
+          </div>
+          <label>Número de garantía, reclamaciones o notas<textarea name="warrantyNotes" maxlength="1400" rows="3"></textarea></label>
+        </details>
+        <div data-field-photo class="field-photo"><label>Foto de la placa<input name="platePhoto" type="file" accept="image/*"></label><small role="status"></small><img alt="Foto de la placa" hidden><button type="button" hidden>Quitar foto</button></div>
+        <p role="alert" class="field-error"></p><button type="submit" class="primary">Guardar equipo</button>
+      </form>
+    </dialog>
+    <dialog id="fieldReportDialog" class="agenda-editor field-dialog" aria-labelledby="fieldReportDialogTitle">
+      <form id="fieldReportForm" class="mobile-form">
+        <div class="section-row"><h3 id="fieldReportDialogTitle">Nuevo informe técnico</h3><button type="button" id="fieldReportClose">Cerrar</button></div>
+        <p id="fieldReportWork"></p>
+        <input type="hidden" name="serviceId">
+        <label>Equipo<select name="assetId" required></select></label>
+        <div class="field-columns">
+          <label>Fecha<input name="date" type="date" required></label>
+          <label>Tipo de visita<select name="type" required></select></label>
+        </div>
+        <details class="field-details" open><summary>Lista de verificación</summary><div id="fieldChecklist"></div></details>
+        <label>Código de avería<input name="code" maxlength="80"></label>
+        <label>Síntomas<textarea name="symptoms" maxlength="2000" rows="2"></textarea></label>
+        <label>Hallazgos<textarea name="findings" maxlength="3000" rows="3"></textarea></label>
+        <label>Trabajo realizado<textarea name="work" maxlength="3000" rows="3"></textarea></label>
+        <label>Recomendaciones<textarea name="recommendations" maxlength="2000" rows="2"></textarea></label>
+        <details class="field-details"><summary>Mediciones antes</summary>
+          <div data-field-group="before" class="field-columns"></div>
+          <button type="button" data-field-calculate="before">Calcular sobrecalentamiento y subenfriamiento</button><p role="status"></p>
+        </details>
+        <details class="field-details"><summary>Mediciones después</summary>
+          <div data-field-group="after" class="field-columns"></div>
+          <button type="button" data-field-calculate="after">Calcular sobrecalentamiento y subenfriamiento</button><p role="status"></p>
+        </details>
+        <details class="field-details" id="fieldInstallation" hidden><summary>Pruebas de presión y vacío</summary><div data-field-group="installation" class="field-columns"></div></details>
+        <details class="field-details"><summary>Refrigerante recuperado y añadido</summary><div data-field-group="refrigerantLog" class="field-columns"></div></details>
+        <details class="field-details"><summary>Fotos del trabajo</summary><div class="field-columns">
+          <div data-field-photo class="field-photo"><label>Foto antes<input name="photoBefore" type="file" accept="image/*"></label><small role="status"></small><img alt="Foto antes" hidden><button type="button" hidden>Quitar foto</button></div><div data-field-photo class="field-photo"><label>Foto después<input name="photoAfter" type="file" accept="image/*"></label><small role="status"></small><img alt="Foto después" hidden><button type="button" hidden>Quitar foto</button></div>
+        </div></details>
+        <p role="alert" class="field-error"></p><button type="submit" class="primary">Guardar informe</button>
+      </form>
+    </dialog>
     <section id="mRefrigerants" class="mobile-view">
       <div class="field-heading">
         <span>HVAC / HERRAMIENTAS DE CAMPO</span>
@@ -123,7 +216,11 @@
           <label>Onzas (oz)<input id="refrigerantOunces" type="text" inputmode="decimal" placeholder="Ej. 24" autocomplete="off" maxlength="24" aria-describedby="refrigerantWeightResult"></label>
           <label>Libras (lb)<input id="refrigerantPounds" type="text" inputmode="decimal" placeholder="Ej. 1.5" autocomplete="off" maxlength="24" aria-describedby="refrigerantWeightResult"></label>
         </div>
-        <p id="refrigerantWeightResult" role="status">1 lb = 16 oz. Escribe en cualquiera de los dos campos.</p>
+        <div class="refrigerant-controls">
+          <label>Gramos (g)<input id="refrigerantGrams" type="text" inputmode="decimal" autocomplete="off" maxlength="24" aria-describedby="refrigerantWeightResult"></label>
+          <label>Kilogramos (kg)<input id="refrigerantKilograms" type="text" inputmode="decimal" autocomplete="off" maxlength="24" aria-describedby="refrigerantWeightResult"></label>
+        </div>
+        <p id="refrigerantWeightResult" role="status">1 lb = 16 oz. Escribe en cualquiera de los cuatro campos.</p>
       </div>
       <div class="mobile-card refrigerant-card">
         <h3>Tabla de presión y temperatura</h3>
@@ -132,6 +229,11 @@
           <label>Unidad de temperatura<select id="refrigerantTemperatureUnit"><option value="F">Fahrenheit (°F)</option><option value="C">Celsius (°C)</option></select></label>
         </div>
         <p>Valores de saturación, no presiones objetivo de carga. Para mezclas, usa vapor (rocío) para sobrecalentamiento y líquido (burbuja) para subenfriamiento.</p>
+        <div class="refrigerant-controls">
+          <label>Consultar por<select id="refrigerantLookupMode"><option value="pressure">Presión (psig)</option><option value="temperature">Temperatura</option></select></label>
+          <label>Lectura<input id="refrigerantLookupValue" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="Escribe un valor"></label>
+        </div>
+        <p id="refrigerantLookupResult" role="status"></p>
         <div class="refrigerant-scroll" role="region" aria-label="Tabla de saturación" tabindex="0">
           <table class="refrigerant-table">
             <caption id="refrigerantCaption"></caption>
@@ -140,6 +242,17 @@
           </table>
         </div>
         <a id="refrigerantSource" target="_blank" rel="noopener noreferrer">Fuente del fabricante</a>
+      </div>
+      <div class="mobile-card refrigerant-card">
+        <h3>Carga por longitud de tubería</h3>
+        <p>Ingresa la carga de fábrica, el tramo incluido y la tasa adicional indicados en el manual del modelo.</p>
+        <div class="refrigerant-controls" id="refrigerantCharge">
+          <label>Carga de fábrica (oz)<input id="refrigerantFactoryOz" inputmode="decimal" maxlength="12"></label>
+          <label>Longitud incluida (pies)<input id="refrigerantIncludedFeet" inputmode="decimal" maxlength="12"></label>
+          <label>Longitud instalada (pies)<input id="refrigerantInstalledFeet" inputmode="decimal" maxlength="12"></label>
+          <label>Carga adicional (oz/pie)<input id="refrigerantOzPerFoot" inputmode="decimal" maxlength="12"></label>
+        </div>
+        <p id="refrigerantChargeResult" role="status"></p>
       </div>
     </section>
     <section id="mInvoices" class="mobile-view"><div class="field-heading"><span>FACTURACIÓN</span><h2>Facturas</h2><p>Busca una factura para verla, editarla o compartirla.</p></div><div class="section-row"><span id="mInvoicesCount" class="muted"></span><button data-tab="mInvoice" type="button">Nueva factura</button></div><input id="mInvoicesSearch" class="search" type="search" placeholder="Buscar cliente, número o servicio" aria-label="Buscar facturas"><label>Estado<select id="mInvoicesStatus"><option value="all">Todas las facturas</option><option>Pendiente</option><option>Parcial</option><option>Vencida</option><option>Pagada</option><option>Borrador</option><option>Cancelada</option></select></label><div id="mAllInvoiceList" class="mobile-list"></div><button id="mLoadMoreInvoices" type="button" hidden>Ver más facturas</button></section>

@@ -1,36 +1,41 @@
 import { refrigerants } from './refrigerant-data.js';
+import { readNumber, saturationReading } from './field-readings.js';
 
-const ouncesPerPound = 16;
+// International avoirdupois pound in grams.
+const gramsPerPound = 453.59237;
 const weight = new Intl.NumberFormat('es-PR', { useGrouping: false, maximumSignificantDigits: 15 });
 const reading = new Intl.NumberFormat('es-PR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-function bindWeightConversion(ounces, pounds, result) {
+function bindWeightConversion(fields, result) {
   const hint = result.textContent;
-
-  function convert(source, target, factor, unit) {
-    const raw = source.value.trim();
-    const number = Number(raw.replace(',', '.'));
-    const valid = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(raw) && Number.isFinite(number);
-
-    target.removeAttribute('aria-invalid');
-    if (raw && !valid) source.setAttribute('aria-invalid', 'true');
-    else source.removeAttribute('aria-invalid');
-    target.value = valid ? weight.format(number * factor) : '';
-
-    if (valid) {
-      const sourceUnit = unit === 'lb' ? 'oz' : 'lb';
-      result.textContent = `${weight.format(number)} ${sourceUnit} = ${target.value} ${unit}`;
-    } else {
-      result.textContent = raw ? 'Ingresa un número positivo o cero. Usa punto o coma decimal.' : hint;
-    }
+  for (const [source, sourceUnit, sourceInGrams] of fields) {
+    if (!source) continue;
+    source.addEventListener('input', () => {
+      const input = readNumber(source.value);
+      const valid = Number.isFinite(input) && input >= 0;
+      if (source.value.trim() && !valid) source.setAttribute('aria-invalid', 'true');
+      else source.removeAttribute('aria-invalid');
+      const conversions = [];
+      for (const [target, targetUnit, targetInGrams] of fields) {
+        if (!target || target === source) continue;
+        target.removeAttribute('aria-invalid');
+        target.value = valid ? weight.format(input * (sourceInGrams / targetInGrams)) : '';
+        if (valid) conversions.push(target.value + ' ' + targetUnit);
+      }
+      result.textContent = valid
+        ? weight.format(input) + ' ' + sourceUnit + ' = ' + conversions.join(' · ')
+        : source.value.trim() ? 'Ingresa un número positivo o cero. Usa punto o coma decimal.' : hint;
+    });
   }
-
-  ounces.addEventListener('input', () => convert(ounces, pounds, 1 / ouncesPerPound, 'lb'));
-  pounds.addEventListener('input', () => convert(pounds, ounces, ouncesPerPound, 'oz'));
 }
 
 export function setupRefrigerants($) {
-  bindWeightConversion($('refrigerantOunces'), $('refrigerantPounds'), $('refrigerantWeightResult'));
+  bindWeightConversion([
+    [$('refrigerantOunces'), 'oz', gramsPerPound / 16],
+    [$('refrigerantPounds'), 'lb', gramsPerPound],
+    [$('refrigerantGrams'), 'g', 1],
+    [$('refrigerantKilograms'), 'kg', 1000],
+  ], $('refrigerantWeightResult'));
 
   const select = $('refrigerantSelect');
   const unit = $('refrigerantTemperatureUnit');
@@ -57,11 +62,61 @@ export function setupRefrigerants($) {
     body.closest('.refrigerant-scroll').scrollTop = 0;
     source.href = url;
     source.textContent = `Fuente: ${sourceName}`;
+    lookup();
   }
 
   function formatReading(value, isTemperature) {
     return reading.format(isTemperature && unit.value === 'C' ? (value - 32) * 5 / 9 : value);
   }
+
+  function lookup() {
+    const output = $('refrigerantLookupResult');
+    const raw = $('refrigerantLookupValue')?.value;
+    if (!output) return;
+    if (!raw.trim()) {
+      output.textContent = '';
+      return;
+    }
+    const from = $('refrigerantLookupMode').value;
+    const isTemperature = from === 'temperature';
+    const isCelsius = unit.value === 'C';
+    const input = readNumber(raw);
+    const converted = isTemperature && isCelsius ? input * 9 / 5 + 32 : input;
+    const liquid = saturationReading(select.value, converted, from, 'liquid');
+    const vapor = saturationReading(select.value, converted, from, 'vapor');
+    const isBlend = refrigerants[select.value].rows[0].length === 3;
+    const outputUnit = isTemperature ? 'psig' : '°' + unit.value;
+    const format = result => result ? formatReading(result.value, !isTemperature) + ' ' + outputUnit : 'fuera de rango';
+    if (!Number.isFinite(input)) output.textContent = 'Ingresa una lectura válida.';
+    else if (!liquid && !vapor) output.textContent = 'La lectura está fuera del rango de esta tabla.';
+    else {
+      const labels = isBlend ? 'Líquido ' + format(liquid) + ' · Vapor ' + format(vapor) : format(liquid);
+      output.textContent = labels + (liquid?.estimated || vapor?.estimated ? ' · Interpolación aproximada.' : '');
+    }
+  }
+
+  $('refrigerantLookupMode')?.addEventListener('change', lookup);
+  $('refrigerantLookupValue')?.addEventListener('input', lookup);
+  $('refrigerantCharge')?.addEventListener('input', () => {
+    const fields = ['refrigerantFactoryOz', 'refrigerantIncludedFeet', 'refrigerantInstalledFeet', 'refrigerantOzPerFoot'];
+    const raw = fields.map(id => $(id).value.trim());
+    const output = $('refrigerantChargeResult');
+    if (raw.some(value => !value)) {
+      output.textContent = '';
+      return;
+    }
+    const [factory, included, installed, rate] = raw.map(readNumber);
+    if (![factory, included, installed, rate].every(value => Number.isFinite(value) && value >= 0) || !factory || !installed) {
+      output.textContent = 'Revisa las cantidades y la longitud instalada.';
+      return;
+    }
+    if (installed < included) {
+      output.textContent = 'La longitud instalada es menor al tramo incluido. Consulta en el manual si requiere un ajuste.';
+      return;
+    }
+    const extra = (installed - included) * rate;
+    output.textContent = 'Carga adicional: ' + weight.format(extra) + ' oz · Total calculado: ' + weight.format(factory + extra) + ' oz.';
+  });
 
   select.addEventListener('change', renderTable);
   unit.addEventListener('change', renderTable);

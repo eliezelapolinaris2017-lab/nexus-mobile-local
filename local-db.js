@@ -1,14 +1,15 @@
-import {maintenanceReminder,completeMaintenance,maintenanceDate} from './maintenance.js';
+import {maintenanceReminder,completeMaintenance,maintenanceDate,scheduleEquipmentMaintenance} from './maintenance.js';
 const KEY='nexus-mobile-local-v1';
 const coreCollections=['clients','services','quotes','followups','invoices','payments','assets','contracts'];
 const financeCollections=['expenses','suppliers','purchases','purchasePayments','inventory','stockUsage'];
-const collections=[...coreCollections,...financeCollections];
+const optionalCollections=[...financeCollections,'fieldReports'];
+const collections=[...coreCollections,...optionalCollections];
 const empty=()=>({schema:1,profile:null,records:Object.fromEntries(collections.map(c=>[c,{}])),sequences:{}});
 let opening;const listeners=new Map();
 // Cross-tab notifications are only needed in the browser, not in Node unit tests.
 const channel=typeof window!=='undefined'&&typeof BroadcastChannel!=='undefined'?new BroadcastChannel(KEY):null;
 function database(){return opening??=new Promise((resolve,reject)=>{const r=indexedDB.open(KEY,1);r.onupgradeneeded=()=>r.result.createObjectStore('data');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-async function transact(write,fn,bump=true){const d=await database();return new Promise((resolve,reject)=>{const t=d.transaction('data',write?'readwrite':'readonly'),s=t.objectStore('data'),r=s.get('workspace');let result,err;r.onsuccess=()=>{try{const v=r.result||empty();for(const c of financeCollections)v.records[c]??={};result=fn(v);if(write){if(bump)v.localRevision=(v.localRevision||0)+1;s.put(v,'workspace');}}catch(e){err=e;t.abort();}};t.oncomplete=()=>{resolve(result);if(write&&bump){globalThis.dispatchEvent?.(new Event('nova-local-change'));channel?.postMessage('cloud-change');}};t.onabort=()=>reject(err||t.error||new Error('Operación cancelada'));t.onerror=()=>reject(t.error);});}
+async function transact(write,fn,bump=true){const d=await database();return new Promise((resolve,reject)=>{const t=d.transaction('data',write?'readwrite':'readonly'),s=t.objectStore('data'),r=s.get('workspace');let result,err;r.onsuccess=()=>{try{const v=r.result||empty();for(const c of optionalCollections)v.records[c]??={};result=fn(v);if(write){if(bump)v.localRevision=(v.localRevision||0)+1;s.put(v,'workspace');}}catch(e){err=e;t.abort();}};t.oncomplete=()=>{resolve(result);if(write&&bump){globalThis.dispatchEvent?.(new Event('nova-local-change'));channel?.postMessage('cloud-change');}};t.onabort=()=>reject(err||t.error||new Error('Operación cancelada'));t.onerror=()=>reject(t.error);});}
 const clone=x=>structuredClone(x);
 const snapshot=v=>clone({schema:v.schema,profile:v.profile,records:v.records,sequences:v.sequences});
 export const exportWorkspace=()=>transact(false,snapshot);
@@ -45,8 +46,8 @@ export async function addDoc(ref,data){check(ref.c);const id=crypto.randomUUID()
 export async function updateDoc(ref,data){check(ref.c);await transact(true,v=>{if(!Object.hasOwn(v.records[ref.c],ref.id))throw new Error('Registro no encontrado');const old=v.records[ref.c][ref.id];const current=v.records[ref.c][ref.id]={...old,...clone(data)};if(ref.c==='services'&&['Completado','Completada','Facturado'].includes(current.status)&&!['Completado','Completada','Facturado'].includes(old.status)){current.completedAt=current.completedAt||maintenanceDate();maintenanceReminder(v.records,'service',ref.id,current,maintenanceDate());}if(ref.c==='invoices')maintenanceReminder(v.records,'invoice',ref.id,current,maintenanceDate());});notify(ref.c);if(['services','invoices'].includes(ref.c))notify('followups');}
 export async function deleteDoc(ref){check(ref.c);await transact(true,v=>{delete v.records[ref.c][ref.id];});notify(ref.c);}
 export async function nextInvoiceNumber(_db,_uid,_invoices,date){const year=String(date||new Date().toISOString()).slice(0,4);if(!/^\d{4}$/.test(year))throw new Error('Fecha inválida');return transact(true,v=>{const prefix='FAC-'+year+'-';const max=Object.values(v.records.invoices).reduce((m,x)=>String(x.number||'').startsWith(prefix)?Math.max(m,Number(x.number.slice(prefix.length))||0):m,0);const next=Math.max(max,v.sequences[year]||0)+1;v.sequences[year]=next;return prefix+String(next).padStart(4,'0');});}
-function validate(b){if(!b||b.schema!==1||!b.profile||typeof b.profile.businessName!=='string'||!b.profile.businessName.trim()||!b.records||!b.sequences)throw new Error('Respaldo no válido');for(const c of collections){if(financeCollections.includes(c)&&b.records[c]===undefined)continue;if(!b.records[c]||Array.isArray(b.records[c])||typeof b.records[c]!=='object')throw new Error('Colección inválida: '+c);for(const [id,r] of Object.entries(b.records[c]))if(!/^[\w-]{1,128}$/.test(id)||['__proto__','constructor','prototype'].includes(id)||!r||typeof r!=='object'||Array.isArray(r))throw new Error('Registro inválido');}if(Object.entries(b.sequences).some(([k,n])=>!/^\d{4}$/.test(k)||!Number.isSafeInteger(n)||n<0))throw new Error('Secuencia inválida');if(!Number.isFinite(Number(b.profile.tax))||Number(b.profile.tax)<0||Number(b.profile.tax)>100)throw new Error('IVU inválido');for(const k of ['logo','logoPdf','logoDashboard'])if(b.profile[k]&&!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(b.profile[k]))throw new Error('Logo inválido');}
-export async function restoreWorkspace(b){validate(b);await transact(true,v=>{v.profile=clone(b.profile);v.records=Object.fromEntries(collections.map(c=>[c,clone(b.records[c]===undefined&&financeCollections.includes(c)?v.records[c]:b.records[c]||{})]));v.sequences=clone(b.sequences);});for(const c of collections)notify(c);}
+function validate(b){if(!b||b.schema!==1||!b.profile||typeof b.profile.businessName!=='string'||!b.profile.businessName.trim()||!b.records||!b.sequences)throw new Error('Respaldo no válido');for(const c of collections){if(optionalCollections.includes(c)&&b.records[c]===undefined)continue;if(!b.records[c]||Array.isArray(b.records[c])||typeof b.records[c]!=='object')throw new Error('Colección inválida: '+c);for(const [id,r] of Object.entries(b.records[c]))if(!/^[\w-]{1,128}$/.test(id)||['__proto__','constructor','prototype'].includes(id)||!r||typeof r!=='object'||Array.isArray(r))throw new Error('Registro inválido');}if(Object.entries(b.sequences).some(([k,n])=>!/^\d{4}$/.test(k)||!Number.isSafeInteger(n)||n<0))throw new Error('Secuencia inválida');if(!Number.isFinite(Number(b.profile.tax))||Number(b.profile.tax)<0||Number(b.profile.tax)>100)throw new Error('IVU inválido');for(const k of ['logo','logoPdf','logoDashboard'])if(b.profile[k]&&!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(b.profile[k]))throw new Error('Logo inválido');}
+export async function restoreWorkspace(b){validate(b);await transact(true,v=>{v.profile=clone(b.profile);v.records=Object.fromEntries(collections.map(c=>[c,clone(b.records[c]===undefined&&optionalCollections.includes(c)?v.records[c]:b.records[c]||{})]));v.sequences=clone(b.sequences);});for(const c of collections)notify(c);}
 
 export async function createInvoiceWithPayment(invoice){
   const id=crypto.randomUUID();
@@ -59,14 +60,37 @@ export async function createInvoiceWithPayment(invoice){
     }
   });notify('invoices');notify('payments');notify('followups');return {id};
 }
-export async function settleInvoice(id,date,method){
-  const amount=await transact(true,v=>{
-    const inv=v.records.invoices[id];if(!inv||['Cancelada','Borrador'].includes(inv.status))throw new Error('Factura no disponible para cobro');
-    const paid=Object.values(v.records.payments).filter(p=>p.invoiceId===id).reduce((sum,p)=>sum+Number(p.amount||0),0);
-    const balance=Math.round((Number(inv.total||0)-paid)*100)/100;if(balance<=0)return 0;
-    const pid=crypto.randomUUID();v.records.payments[pid]={invoiceId:id,invoiceNumber:inv.number,date,method,amount:balance,note:'Pago registrado desde Nexus Mobile Local',createdAt:serverTimestamp()};
-    Object.assign(inv,{status:'Pagada',paymentMethod:method,updatedAt:serverTimestamp()});return balance;
-  });notify('invoices');notify('payments');return amount;
+export function settleInvoice(id, date, method) {
+ return recordInvoicePayment(id, { date, method, amount: null });
+}
+
+export async function recordInvoicePayment(id, { date, method, amount, note = '' }) {
+ const applied = await transact(true, v => {
+  const inv = v.records.invoices[id];
+  if (!inv || ['Cancelada', 'Borrador'].includes(inv.status)) throw Error('Factura no disponible para cobro.');
+  const parsedDate = new Date(date + 'T12:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || date > maintenanceDate()) throw Error('Selecciona una fecha de cobro válida.');
+  if (!method.trim()) throw Error('Selecciona un método de pago.');
+  const alreadyPaid = Object.values(v.records.payments)
+   .filter(payment => payment.invoiceId === id)
+   .reduce((sum, payment) => sum + cents(payment.amount), 0);
+  const balance = cents(inv.total) - alreadyPaid;
+  if (amount === null && balance <= 0) return 0;
+  const appliedCents = amount === null ? balance : cents(amount);
+  if ((amount !== null && !validMoney(amount)) || appliedCents <= 0 || appliedCents > balance) {
+   throw Error('El importe debe ser mayor que cero y no puede exceder el balance.');
+  }
+  const stamp = serverTimestamp();
+  v.records.payments[crypto.randomUUID()] = {
+   invoiceId: id, invoiceNumber: inv.number, date, method, amount: appliedCents / 100,
+   note, createdAt: stamp,
+  };
+  Object.assign(inv, { status: appliedCents === balance ? 'Pagada' : 'Parcial', paymentMethod: method, updatedAt: stamp });
+  return appliedCents / 100;
+ });
+ notify('invoices');
+ notify('payments');
+ return applied;
 }
 
 const cents=v=>Math.round(Number(v)*100);
@@ -98,3 +122,53 @@ export async function useStock({productId,invoiceId,qty,date}){
 }
 
 export async function finishMaintenanceFollowup(id,day){const changed=await transact(true,v=>completeMaintenance(v.records,id,day));if(changed)notify('followups');return changed;}
+
+export async function saveEquipment(input, existingId = '') {
+ const id = existingId || crypto.randomUUID();
+ await transact(true, v => {
+  const { records } = v;
+  const previous = records.assets[id];
+  if ((existingId && !previous) || !Object.hasOwn(records.clients, input.clientId)) throw Error('El cliente o el equipo ya no está disponible.');
+  if (previous && previous.clientId !== input.clientId && Object.values(records.fieldReports).some(report => report.assetId === id)) {
+   throw Error('El equipo tiene informes asociados. Conserva el cliente de ese expediente.');
+  }
+  records.assets[id] = { ...previous, ...clone(input), createdAt: previous?.createdAt || serverTimestamp(), updatedAt: serverTimestamp() };
+  ensureFieldStorage(v);
+ });
+ notify('assets');
+ return id;
+}
+
+export async function saveFieldReport(input, existingId = '') {
+ const id = existingId || crypto.randomUUID();
+ await transact(true, v => {
+  const { records } = v;
+  const previous = records.fieldReports[id];
+  if (existingId && !previous) throw Error('El informe ya no está disponible.');
+  const asset = records.assets[input.assetId];
+  if (!asset) throw Error('Selecciona un equipo válido.');
+  const work = input.serviceId ? records.services[input.serviceId] : null;
+  if (input.serviceId && (!work || work.clientId !== asset.clientId)) throw Error('El trabajo y el equipo deben pertenecer al mismo cliente.');
+  if (work && Object.entries(records.fieldReports).some(([key, report]) => key !== id && report.serviceId === input.serviceId && report.assetId === input.assetId)) {
+   throw Error('Ya hay un informe de este equipo para el trabajo. Ábrelo desde el expediente.');
+  }
+  const { location, address, brand, model, serial, btu, refrigerant } = asset;
+  const report = {
+   ...clone(input), clientId: asset.clientId, clientName: records.clients[asset.clientId]?.name || previous?.clientName || '',
+   equipment: { location, address, brand, model, serial, btu, refrigerant },
+   createdAt: previous?.createdAt || serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+  records.fieldReports[id] = report;
+  scheduleEquipmentMaintenance(records, id, report, asset);
+  ensureFieldStorage(v);
+ });
+ notify('fieldReports');
+ notify('followups');
+ return id;
+}
+
+function ensureFieldStorage(workspace) {
+ if (new TextEncoder().encode(JSON.stringify(snapshot(workspace))).length > 10000000) {
+  throw Error('La copia sincronizada alcanzó su límite. Reduce o elimina una foto de este formulario y vuelve a guardar.');
+ }
+}

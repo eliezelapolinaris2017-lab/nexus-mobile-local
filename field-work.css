@@ -1,0 +1,101 @@
+.field-card {
+  display: grid;
+  gap: 14px;
+}
+
+.field-card h3,
+.field-card p,
+.field-dialog p {
+  margin: 0;
+}
+
+.field-card p:empty,
+.field-dialog p:empty {
+  display: none;
+}
+
+.field-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.field-columns label,
+.field-photo {
+  min-width: 0;
+}
+
+.field-columns input,
+.field-columns select,
+.field-dialog input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+}
+
+.field-dialog {
+  width: min(720px, calc(100% - 24px));
+}
+
+.field-details {
+  border: 1px solid #dbe1ef;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.field-details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.field-details[open] summary {
+  margin-bottom: 12px;
+}
+
+.field-details button {
+  margin-top: 10px;
+}
+
+.field-dialog .field-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+
+.field-dialog .field-check input {
+  min-height: 0;
+  width: 20px;
+  height: 20px;
+}
+
+.field-photo img,
+.field-plate {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  border-radius: 10px;
+}
+
+.field-card[hidden],
+.field-dialog [hidden],
+.field-plate[hidden] {
+  display: none !important;
+}
+
+.field-error {
+  color: #a32118;
+}
+
+.field-asset-title {
+  margin-bottom: 6px;
+  text-align: left;
+}
+
+@media (max-width: 435px) {
+  .field-dialog .field-columns {
+    grid-template-columns: 1fr;
+  }
+}

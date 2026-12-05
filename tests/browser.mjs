@@ -73,9 +73,17 @@ for(const engine of [chromium,webkit]){
  const agendaBackup=await workspace();assert.equal(Object.values(agendaBackup.records.services)[0].time,'10:30');assert.equal(Object.values(agendaBackup.records.services)[0].status,'Completado');
  assert.equal(Object.values(backup.records.invoices)[0].total,111.5);
  await page.locator('nav [data-tab=mServices]').click();await page.locator('#mServices summary').click();await page.locator('#localServiceClient').selectOption(Object.keys(backup.records.clients)[0]);await page.locator('#localServiceTitle').fill('Mantenimiento preventivo prueba');await page.locator('#localServiceForm button[type=submit]').click();await page.locator('#mServiceList').getByText('Mantenimiento preventivo prueba',{exact:true}).waitFor();await page.locator('#mServiceList [data-local-complete]').click();await page.locator('#mServiceList [data-local-complete]').waitFor({state:'detached'});const maintenanceBackup=await workspace();const follow=Object.values(maintenanceBackup.records.followups).find(f=>f.autoMaintenance);assert.ok(follow);assert.equal(follow.intervalMonths,6);assert.equal(follow.type,'Mantenimiento');console.log(engine.name()+': seguimiento preventivo persistido');
- await page.locator('nav [data-tab=mMore]').click();await page.locator('#mMore [data-tab=mReceivable]').click();await page.locator('#mReceivableList [data-mark-paid]').first().click();
+ await page.locator('nav [data-tab=mMore]').click();await page.locator('#mMore [data-tab=mReceivable]').click();
+ await page.locator('#mReceivableList [data-partial-payment]').first().click();
+ await page.locator('#mPartialPaymentForm [name=amount]').fill('25');
+ await page.locator('#mPartialPaymentForm [name=kind]').selectOption('Depósito');
+ await page.locator('#mPartialPaymentForm button[type=submit]').click();
+ await page.locator('#mPartialPaymentDialog').waitFor({state:'hidden'});
  await page.waitForFunction(async()=>Object.keys((await (await import('/local-db.js')).exportWorkspace()).records.payments).length===1);
- backup=await workspace();assert.equal(Object.values(backup.records.payments)[0].amount,111.5);
+ backup=await workspace();assert.equal(Object.values(backup.records.payments)[0].amount,25);
+ await page.locator('#mReceivableList [data-mark-paid]').first().click();
+ await page.waitForFunction(async()=>Object.keys((await (await import('/local-db.js')).exportWorkspace()).records.payments).length===2);
+ backup=await workspace();assert.equal(Object.values(backup.records.payments).reduce((total,payment)=>total+payment.amount,0),111.5);
  await page.locator('nav [data-tab=mMore]').click();await page.locator('#mMore [data-tab=mFinance]').click();
  await page.locator('[data-fin-page=expenses]').click();await page.locator('#finExpenseForm').locator('..').locator('summary').click();await page.locator('#finExpenseDescription').fill('Combustible prueba');await page.locator('#finExpenseAmount').fill('20');await page.locator('#finExpenseForm button[type=submit]').click();await page.locator('#finExpenseList').getByText('Combustible prueba',{exact:true}).waitFor();
  await page.locator('[data-fin-page=purchases]').click();await page.locator('#finSupplierForm').locator('..').locator('summary').click();await page.locator('#finSupplierName').fill('Suplidor prueba');await page.locator('#finSupplierForm button[type=submit]').click();await page.locator('#finSupplierList').getByText('Suplidor prueba',{exact:true}).waitFor();
@@ -84,6 +92,34 @@ for(const engine of [chromium,webkit]){
  await page.locator('[data-fin-page=overview]').click();await page.waitForFunction(()=>document.getElementById('finProfit').textContent.includes('70.00'));
  const financeBackup=await workspace();assert.equal(Object.values(financeBackup.records.expenses)[0].amount,20);assert.equal(Object.values(financeBackup.records.purchasePayments)[0].amount,10);
  const financeDownload=page.waitForEvent('download');await page.locator('#finReport').click();assert.match((await financeDownload).suggestedFilename(),/^nova-finanzas-.*\.pdf$/);
+
+ await page.locator('nav [data-tab=mClients]').click();
+ await page.locator('#mClientList [data-field-client]').first().click();
+ await page.locator('#fieldNewAsset').click();
+ await page.locator('#fieldAssetForm [name=location]').fill('Mini-split sala');
+ await page.locator('#fieldAssetForm [name=serial]').fill('NOVA-123');
+ await page.locator('#fieldAssetForm [name=refrigerant]').selectOption('R-410A');
+ await page.locator('#fieldAssetForm button[type=submit]').click();
+ await page.getByRole('heading',{name:'Mini-split sala',exact:true}).waitFor();
+ await page.locator('#fieldNewReport').click();
+ await page.locator('#fieldReportForm [name=type]').selectOption('Instalación');
+ await page.locator('#fieldReportForm [name=findings]').fill('Operación verificada.');
+ await page.locator('#fieldChecklist input').first().check();
+ await page.locator('#fieldReportForm summary').filter({hasText:'Mediciones después'}).click();
+ await page.locator('#fieldReportForm [name="after.suction"]').fill('118.4');
+ await page.locator('#fieldReportForm [name="after.suctionLine"]').fill('55');
+ await page.locator('[data-field-calculate=after]').click();
+ assert.equal(await page.locator('#fieldReportForm [name="after.superheat"]').inputValue(),'15.0');
+ await page.locator('#fieldReportForm button[type=submit]').click();
+ await page.locator('#fieldReports').getByText('Operación verificada.').waitFor();
+ assert.match(await page.locator('#fieldNextService').textContent(),/Próximo mantenimiento/);
+ const fieldDownload=page.waitForEvent('download');
+ await page.locator('#fieldReports [data-field-pdf]').click();
+ assert.match((await fieldDownload).suggestedFilename(),/^nova-informe-.*\.pdf$/);
+ const equipmentBackup = await workspace();
+ assert.equal(Object.values(equipmentBackup.records.fieldReports)[0].after.superheat,15);
+ assert.equal(Object.values(equipmentBackup.records.fieldReports)[0].equipment.serial,'NOVA-123');
+ assert.equal(Object.values(equipmentBackup.records.followups).filter(row=>row.sourceType==='equipment-report').length,1);
 
  await page.locator('nav [data-tab=mMore]').click();
  await page.getByRole('button',{name:/Refrigerantes/}).click();
@@ -99,6 +135,13 @@ for(const engine of [chromium,webkit]){
  assert.deepEqual(await page.locator('#refrigerantRows tr').filter({hasText:/^220\.0/}).locator('td').allTextContents(),['78.8','81.1']);
  await page.locator('#refrigerantTemperatureUnit').selectOption('C');
  assert.deepEqual(await page.locator('#refrigerantRows tr').filter({hasText:/^220\.0/}).locator('td').allTextContents(),['26.0','27.3']);
+ await page.locator('#refrigerantLookupValue').fill('110');
+ assert.match(await page.locator('#refrigerantLookupResult').innerText(),/Líquido .*Vapor/);
+ await page.locator('#refrigerantPounds').fill('1');
+ assert.equal(await page.locator('#refrigerantGrams').inputValue(),'453.59237');
+ for(const [id,value] of Object.entries({FactoryOz:'32',IncludedFeet:'15',InstalledFeet:'25',OzPerFoot:'0.2'}))await page.locator('#refrigerant'+id).fill(value);
+ assert.match(await page.locator('#refrigerantChargeResult').innerText(),/2 oz .*34 oz/);
+
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
 
  await page.evaluate(async()=>{const m=await import('/local-db.js');const b=await m.exportWorkspace();await m.restoreWorkspace(b);});
@@ -118,6 +161,13 @@ for(const engine of [chromium,webkit]){
  await page.locator('#refrigerantOunces').fill('8');
  assert.equal(await page.locator('#refrigerantPounds').inputValue(),'0.5');
  const offline=await workspace();assert.equal(Object.keys(offline.records.invoices).length,1);assert.equal(Object.keys(offline.records.services).length,2);assert.ok(Object.values(offline.records.services).every(s=>s.status==='Completado'));
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.getByRole('button',{name:/Equipos e informes/}).click();
+ await page.getByRole('button',{name:'Mini-split sala',exact:true}).click();
+ await page.locator('#fieldReports [data-field-edit-report]').click();
+ await page.locator('#fieldReportForm [name=recommendations]').fill('Recomendación sin conexión');
+ await page.locator('#fieldReportForm button[type=submit]').click();
+ await page.waitForFunction(async()=>Object.values((await (await import('/local-db.js')).exportWorkspace()).records.fieldReports)[0].recommendations==='Recomendación sin conexión');
  await page.locator('nav [data-tab=mClients]').click();await page.locator('#mNewClientPanel summary').click();await page.locator('#mClientName').fill('Cliente offline');await page.locator('#mClientForm button[type=submit]').click();
  await page.waitForFunction(async()=>Object.keys((await (await import('/local-db.js')).exportWorkspace()).records.clients).length===2);
  assert.deepEqual(errors,[]);console.log(engine.name()+': configuración, factura, cobro, trabajo, respaldo y creación offline correctos');
