@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Portal del equipo · Nova Cloud</title>
+  <link rel="stylesheet" href="quote-public.css">
+</head>
+<body>
+  <main>
+    <p class="brand">NOVA CLOUD</p>
+    <h1>Portal del equipo</h1>
+    <p id="teamStatus" role="status"></p>
+    <form id="teamLogin">
+      <label>Correo<input name="email" type="email" autocomplete="username" required></label>
+      <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Iniciar sesión</button>
+      <p><a href="index.html">Crear una cuenta de Nova o recuperar contraseña</a></p>
+    </form>
+    <section id="teamContent" hidden>
+      <label>Empresa<select id="teamCompany"></select></label>
+      <p><button type="button" id="teamReload">Actualizar</button> <button type="button" id="teamLogout">Cerrar sesión</button></p>
+      <div id="teamView"></div>
+    </section>
+  </main>
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script type="module" src="team-public.js"></script>
+</body>
+</html>

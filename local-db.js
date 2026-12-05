@@ -3,7 +3,7 @@ import { warehouse, stockAt, adjustStock } from './stock-locations.js';
 const KEY='nexus-mobile-local-v1';
 const coreCollections=['clients','services','quotes','followups','invoices','payments','assets','contracts'];
 const financeCollections=['expenses','suppliers','purchases','purchasePayments','inventory','stockUsage'];
-const optionalCollections=[...financeCollections,'fieldReports','catalog','stockLocations','stockMovements','purchaseOrders','auditLog'];
+const optionalCollections=[...financeCollections,'fieldReports','catalog','stockLocations','stockMovements','purchaseOrders','auditLog','customerLinks'];
 const collections=[...coreCollections,...optionalCollections];
 const empty=()=>({schema:1,profile:null,records:Object.fromEntries(collections.map(c=>[c,{}])),sequences:{}});
 let opening;const listeners=new Map();

@@ -11,3 +11,7 @@ input:not([type=checkbox]), button { font: inherit; padding: 10px; border-radius
 .acknowledge { display: block; margin: 14px 0; }
 button { color: white; background: #5944b4; font-weight: 700; min-height: 44px; }
 @media(max-width:700px) { main { margin: 12px; padding: 20px; } }
+#customerIntake label { margin-bottom: 12px; }
+#customerIntake textarea, #customerIntake select { font: inherit; min-height: 44px; padding: 8px; border-radius: 8px; border: 1px solid #a0a0bf; }
+#portalSections section + section { margin-top: 24px; }
+#portalSections article p { margin: 4px 0 0; }

@@ -8,6 +8,8 @@ import { createFinance } from './finance.js';
 import { renderInvoicePdf } from './invoice-pdf.js';
 import { setupHvac } from './hvac-codes.js';
 import { setupRefrigerants } from './refrigerants.js';
+import { createTeam } from './team.js';
+import { createCustomerAccess } from './customer-access.js';
 import { createQuotes } from './quotes.js';
 import { createContracts } from './contracts.js';
 import { createFieldWork } from './field-work.js';
@@ -36,8 +38,8 @@ const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + Number(n |
 const plusMonths = (date, months = 6) => addMonthsClamped(date||today(),Number(months||6));
 
 let unsub = [];
-let state = { profile:null, clients:[], services:[], quotes:[], followups:[], invoices:[], payments:[], assets:[], contracts:[], expenses:[], suppliers:[], purchases:[], purchasePayments:[], inventory:[], stockUsage:[], fieldReports:[], catalog:[], stockLocations:[], stockMovements:[], purchaseOrders:[], auditLog:[] };
-const COLS = ['clients', 'services', 'quotes', 'followups', 'invoices', 'payments', 'assets', 'contracts','expenses','suppliers','purchases','purchasePayments','inventory','stockUsage','fieldReports','catalog','stockLocations','stockMovements','purchaseOrders','auditLog'];
+let state = { profile:null, clients:[], services:[], quotes:[], followups:[], invoices:[], payments:[], assets:[], contracts:[], expenses:[], suppliers:[], purchases:[], purchasePayments:[], inventory:[], stockUsage:[], fieldReports:[], catalog:[], stockLocations:[], stockMovements:[], purchaseOrders:[], auditLog:[], customerLinks:[] };
+const COLS = ['clients', 'services', 'quotes', 'followups', 'invoices', 'payments', 'assets', 'contracts','expenses','suppliers','purchases','purchasePayments','inventory','stockUsage','fieldReports','catalog','stockLocations','stockMovements','purchaseOrders','auditLog','customerLinks'];
 function uid(){ return 'local'; }
 function colRef(c){ return collection(db, 'users', uid(), c); }
 function docRef(c, id){ return doc(db, 'users', uid(), c, id); }
@@ -106,10 +108,10 @@ let documentOrigin=null;
 function switchTab(id){
   if (!document.getElementById(id)?.classList.contains('mobile-view')) return;
   viewMemory.save();
-  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mCatalog:'Catálogo',mContracts:'Contratos',mQuotes:'Cotizaciones',mRecords:'Buscar registros',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
+  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mCatalog:'Catálogo',mContracts:'Contratos',mQuotes:'Cotizaciones',mRecords:'Buscar registros',mCustomerAccess:'Solicitudes y portal',mTeam:'Acceso de equipo',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
   document.querySelector('.mobile-top p').textContent = titles[id] || 'Nexus Mobile Local';
   document.querySelectorAll('.mobile-tabs button').forEach(b => {
-    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mCatalog','mContracts','mQuotes','mRecords','mAlerts','mFinance'].includes(id));
+    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mCatalog','mContracts','mQuotes','mRecords','mCustomerAccess','mTeam','mAlerts','mFinance'].includes(id));
     b.setAttribute('aria-current', selected ? 'page' : 'false');
   });
   document.querySelectorAll('.mobile-view').forEach(v => v.classList.toggle('active', v.id === id));
@@ -120,6 +122,8 @@ function switchTab(id){
   if(id==='mContracts')contracts?.render();
   if(id==='mQuotes')quotes?.open();
   if(id==='mRecords')renderGlobalSearch();
+  if(id==='mCustomerAccess')customerAccess?.open();
+  if(id==='mTeam')team?.open();
   if(id==='mAgenda'){agenda.render();agenda.refreshConfirmations();}if(id==='mAlerts')alertCenter.render();if(id==='mFinance')finance.render();
 }
 
@@ -233,7 +237,7 @@ async function saveMobileFollowup(e){
 
 setupPwaInstall();
 function renderAll(){return viewMemory.preserve(()=>renderAllContent());}
-function renderAllContent(){ renderServices(); renderSelects(); renderDashboard(); renderInvoices(); renderFollowups(); renderClients(); renderHistory(); renderSyncDetails(); renderSummary(); renderMobileTools(); alertCenter.render(); finance.render(); renderCatalog(); if($("mRecords")?.classList.contains("active"))renderGlobalSearch(); if($("mQuotes")?.classList.contains("active"))quotes?.render(); if($("mContracts")?.classList.contains("active"))contracts?.render(); if($("mField")?.classList.contains("active"))fieldWork?.render(); fieldWork?.openLinked(); }
+function renderAllContent(){ renderServices(); renderSelects(); renderDashboard(); renderInvoices(); renderFollowups(); renderClients(); renderHistory(); renderSyncDetails(); renderSummary(); renderMobileTools(); alertCenter.render(); finance.render(); renderCatalog(); if($("mRecords")?.classList.contains("active"))renderGlobalSearch(); if($("mQuotes")?.classList.contains("active"))quotes?.render(); if($("mCustomerAccess")?.classList.contains("active"))customerAccess?.render(); if($("mContracts")?.classList.contains("active"))contracts?.render(); if($("mField")?.classList.contains("active"))fieldWork?.render(); fieldWork?.openLinked(); }
 function renderSelects(){
   const opts = state.clients.map(c => `<option value="${esc(c.id)}">${esc(c.name || 'Cliente')}</option>`).join('');
   ['mInvClient', 'mFollowClient'].forEach(id => { const el = $(id); if(el){ const prev = el.value; el.innerHTML = `<option value="">Seleccionar cliente</option>${opts}`; if(prev) el.value = prev; } });
@@ -947,6 +951,13 @@ $('mReceivableSearch')?.addEventListener('input',renderMobileTools);
 $('mFollowSearch')?.addEventListener('input',renderFollowups);
 setupHvac($,esc);
 setupRefrigerants($);
+const team = $('mTeam') ? createTeam({ $,esc,showMobileNotice }) : null;
+const customerAccess = $("mCustomerAccess") ? createCustomerAccess({ $,state,esc,clientBy,showMobileNotice,remember: link => addDoc(colRef('customerLinks'),link),startClient: entry=>{
+  switchTab('mClients');
+  $('mNewClientPanel').open=true;
+  for (const [key,id] of [['name','mClientName'],['phone','mClientPhone'],['address','mClientAddress']]) $(id).value=entry[key]||'';
+  $('mClientName').focus();
+}}) : null;
 const quotes = $("mQuotes") ? createQuotes({ $, state, today, clientBy, esc, showMobileNotice, money, colRef, docRef, addDoc, updateDoc, openInvoice: (id, invoice) => openInvoiceDoc(id, invoice) }) : null;
 const contracts = $("mContracts") ? createContracts({ $, state, today, clientBy, esc, showMobileNotice }) : null;
 const fieldWork = $("mField") ? createFieldWork({ $, state, esc, today, clientBy, switchTab, showMobileNotice, downloadPdfFile }) : null;

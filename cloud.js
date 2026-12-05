@@ -19,6 +19,12 @@ const LEGACY='nexus-local-confirmations-config-v1';
 export const PROJECT_REF='cgpfpxueqciefclonghz';
 let ready=false,openApp=null,transitioning=false;
 export const cloudReady=()=>ready&&!!session;
+export async function customerAccessRequest(table, path = '', options = {}) {
+ if (!session || !['nova_public_channels','nova_service_requests','nova_team_members'].includes(table)) throw Error('Inicia sesión para gestionar enlaces y solicitudes.');
+ let body=options.body;
+ if(options.method==='POST')body={...body,owner_id:session.user.id};
+ return request('/rest/v1/'+table+path,{...options,body,access:await access()});
+}
 export async function quoteShareRequest(path = '', options = {}) {
  if (!session) throw Error('Inicia sesión para compartir cotizaciones.');
  let body = options.body;

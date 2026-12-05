@@ -6,7 +6,7 @@ import qrcode from './vendor/qrcode-generator.js';
 import { renderFieldPdf } from './field-pdf.js';
 
 const numberFields = new Set([...readings, ...installationReadings, ...refrigerantLog.slice(0, 2)].map(([key]) => key));
-const assetFields = ['clientId', 'address', 'location', 'brand', 'model', 'serial', 'btu', 'refrigerant', 'installed', 'intervalMonths', 'partsWarranty', 'compressorWarranty', 'laborWarranty', 'warrantyNotes'];
+const assetFields = ['clientId', 'address', 'location', 'brand', 'model', 'serial', 'btu', 'refrigerant', 'installed', 'intervalMonths', 'partsWarranty', 'compressorWarranty', 'laborWarranty', 'warrantyNotes', 'manualUrl', 'diagramUrl', 'partNotes'];
 const reportFields = ['assetId', 'serviceId', 'contractId', 'date', 'type', 'code', 'symptoms', 'findings', 'work', 'recommendations'];
 const reportGroups = { before: readings, after: readings, installation: installationReadings, refrigerantLog };
 
@@ -98,6 +98,15 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
       asset.compressorWarranty && 'Compresor hasta ' + asset.compressorWarranty,
       asset.laborWarranty && 'Labor hasta ' + asset.laborWarranty, asset.warrantyNotes,
     ].filter(Boolean).join(' · ');
+    const technical = $('fieldTechnicalLinks');
+    technical.replaceChildren();
+    for (const [label,key] of [['Manual del equipo','manualUrl'],['Diagrama eléctrico','diagramUrl']]) {
+      if (!/^https:\/\//i.test(asset[key]||'')) continue;
+      const link = document.createElement('a');
+      link.href=asset[key];link.textContent=label;link.target='_blank';link.rel='noopener noreferrer';
+      const row=document.createElement('p');row.append(link);technical.append(row);
+    }
+    if(asset.partNotes){const notes=document.createElement('p');notes.textContent=asset.partNotes;technical.append(notes);}
     const plate = $('fieldPlate');
     const photo = photoUrl(asset.platePhoto);
     if (photo) plate.src = photo;
@@ -233,6 +242,7 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
     }
     $('fieldReportDialogTitle').textContent = existing ? 'Editar informe técnico' : 'Nuevo informe técnico';
     $('fieldReportWork').textContent = service?.title || '';
+    reportForm.elements.namedItem('portalVisible').checked = existing?.portalVisible === true;
     setChecklist(existing?.checklist || []);
     refreshContracts(existing?.contractId || '');
     reportForm.querySelectorAll('[data-field-calculate] + p').forEach(output => { output.textContent = ''; });
@@ -266,6 +276,11 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
   withSubmit(assetForm, async () => {
     const input = values(assetForm, assetFields);
     if (!input.location) throw Error('Escribe el nombre o la ubicación del equipo.');
+    for (const key of ['manualUrl','diagramUrl']) {
+      if (!input[key]) continue;
+      const url=new URL(input[key]);
+      if(url.protocol!=='https:'||url.username||url.password)throw Error('Los enlaces técnicos deben usar HTTPS.');
+    }
     const saved = { ...input, ...assetPhoto, intervalMonths: Number(input.intervalMonths) };
     selectedAsset = await saveEquipment(saved, assetId);
     if (!state.assets.some(row => row.id === selectedAsset)) state.assets.push({ ...saved, id: selectedAsset });
@@ -281,6 +296,7 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
   withSubmit(reportForm, async () => {
     const input = values(reportForm, reportFields);
     input.checklist = new FormData(reportForm).getAll('checklist');
+    input.portalVisible = reportForm.elements.namedItem('portalVisible').checked;
     for (const [group, fields] of Object.entries(reportGroups)) {
       if (group === 'installation' && input.type !== 'Instalación') continue;
       const groupValues = {};

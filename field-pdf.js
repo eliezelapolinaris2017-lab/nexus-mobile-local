@@ -1,6 +1,6 @@
 import { readings, installationReadings, refrigerantLog } from './field-readings.js';
 
-export function renderFieldPdf(jsPDF, { profile, client, asset, report }) {
+export function renderFieldPdf(jsPDF, { profile = {}, client = {}, asset = {}, report }) {
   const pdf = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
   const margin = 42;
   const width = pdf.internal.pageSize.getWidth() - margin * 2;

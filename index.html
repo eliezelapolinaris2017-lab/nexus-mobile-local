@@ -93,6 +93,8 @@
 <button data-tab="mFollowups" data-icon="clock" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0"/></svg><b>Seguimientos</b><small>Recordatorios y clientes</small></button>
 <button data-tab="mHistory" data-icon="history" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6 M3 10a9 9 0 1 1 1 8 M12 7v5l4 2"/></svg><b>Historial</b><small>Consulta tu operación</small></button>
 <button data-tab="mHvac" data-icon="diagnostic" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M7 11h2l1.5-3 2 5 1.5-2h1"/></svg><b>Códigos HVAC</b><small>Diagnóstico por marca y código</small></button>
+<button data-tab="mTeam" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="18" cy="9" r="2"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m2-6a4 4 0 0 1 4 4v2"/></svg><b>Acceso de equipo</b><small>Permisos de consulta por perfil</small></button>
+<button data-tab="mCustomerAccess" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v14H4z M4 6l8 7 8-7"/></svg><b>Solicitudes y portal</b><small>Seguimiento y acceso de clientes</small></button>
 <button data-tab="mRecords" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><b>Buscar registros</b><small>Clientes, equipos, trabajos y facturas</small></button>
 <button data-tab="mQuotes" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 3h14v18H5z M8 7h8m-8 5h8m-8 5h4"/></svg><b>Cotizaciones</b><small>Propuestas y aprobación por enlace</small></button>
 <button data-tab="mContracts" type="button"><svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18H6z M9 7h6m-6 4h6m-6 6 2 2 4-4"/></svg><b>Contratos</b><small>Mantenimientos, vigencias y visitas</small></button>
@@ -151,6 +153,37 @@
     </dialog>
     <section id="mReceivable" class="mobile-view"><div class="field-heading"><span>COBROS</span><h2>Cuentas por cobrar</h2><p id="mReceivableTotal"></p></div><input id="mReceivableSearch" class="search" type="search" placeholder="Buscar cliente o factura" aria-label="Buscar balances"><div id="mReceivableList" class="mobile-list"></div></section>
     <section id="mHvac" class="mobile-view"><div class="field-heading"><span>HVAC / DIAGNÓSTICO TÉCNICO</span><h2>Códigos de avería.</h2><p>Consulta referencias de equipos de refrigeración y aire acondicionado, incluso sin internet.</p></div><div class="hvac-search mobile-card"><label for="hvacQuery">Código o síntoma</label><input id="hvacQuery" type="search" placeholder="Ej. E1, PC04, CH05, sensor…" autocomplete="off" autocapitalize="characters"><label>Fabricante<select id="hvacBrand"><option value="">Todas las marcas</option></select></label><label>Sistema afectado<select id="hvacCategory"><option value="">Todas las categorías</option></select></label><button id="hvacClear" type="button">Limpiar búsqueda</button></div><div class="hvac-disclaimer"><b>Referencia técnica, no diagnóstico definitivo.</b> Un código puede variar entre series y modelos de una misma marca. Confirma la placa y el manual exactos. Aísla la energía y respeta la descarga de capacitores. No anules protecciones.</div><p id="hvacCount" role="status" aria-live="polite"></p><div id="hvacResults" class="mobile-list"></div><button id="hvacMore" type="button" hidden>Ver más códigos</button></section>
+    <section id="mTeam" class="mobile-view">
+      <div class="field-heading"><span>ADMINISTRACIÓN</span><h2>Acceso de equipo<span class="nova-accent">.</span></h2><p>Autoriza la consulta por correo para técnicos, oficina y contador.</p></div>
+      <form id="teamInviteForm" class="mobile-card mobile-form">
+        <label>Correo de la cuenta de Nova<input name="email" type="email" maxlength="254" required></label>
+        <label>Perfil<select name="role"><option value="technician">Técnico</option><option value="office">Oficina</option><option value="accountant">Contador</option></select></label>
+        <label id="teamAssignment">Nombre usado en la agenda<input name="label" maxlength="80" required></label>
+        <button class="primary" type="submit">Guardar acceso</button>
+        <a href="team-public.html" target="_blank" rel="noopener noreferrer">Abrir portal del equipo</a>
+      </form>
+      <div id="teamMembers" class="mobile-list"></div>
+    </section>
+    <section id="mCustomerAccess" class="mobile-view">
+      <div class="field-heading"><span>ATENCIÓN AL CLIENTE</span><h2>Solicitudes y portal<span class="nova-accent">.</span></h2><p>Recibe solicitudes de servicio y ofrece a cada cliente acceso a su expediente.</p></div>
+      <div class="mobile-card field-card">
+        <h3>Enlaces</h3>
+        <button type="button" id="customerIntakeLink">Preparar formulario público</button>
+        <label>Cliente para el portal<select id="customerPortalClient"></select></label>
+        <button type="button" id="customerPortalLink" class="primary">Preparar enlace del portal</button>
+        <small>Comparte el enlace del portal directamente con el cliente. Muestra la última copia sincronizada y puedes cancelarlo en cualquier momento.</small>
+        <div id="customerChannelList" class="mobile-list"></div>
+      </div>
+      <div class="mobile-card field-card">
+        <div class="section-row"><h3>Solicitudes de servicio</h3><button type="button" id="customerRefresh">Actualizar</button></div>
+        <label>Estado<select id="customerRequestStatus"><option value="">Todas</option><option>Nueva</option><option>Contactada</option><option>Agendada</option><option>Cerrada</option></select></label>
+        <div id="customerRequestList" class="mobile-list"></div>
+      </div>
+    </section>
+    <dialog id="customerChannelDialog" class="agenda-editor" aria-labelledby="customerChannelTitle">
+      <div class="section-row"><h3 id="customerChannelTitle">Enlace de acceso</h3><button type="button" id="customerChannelClose">Cerrar</button></div>
+      <label>Enlace<input id="customerChannelUrl" readonly></label><button id="customerChannelCopy" type="button">Copiar enlace</button>
+    </dialog>
     <section id="mRecords" class="mobile-view">
       <div class="field-heading"><span>REGISTROS</span><h2>Buscar en Nova<span class="nova-accent">.</span></h2><p>Encuentra clientes, equipos, trabajos y facturas en una sola búsqueda.</p></div>
       <label>Buscar<input id="novaGlobalSearch" type="search" placeholder="Nombre, teléfono, número de serie o factura"></label>
@@ -230,7 +263,7 @@
       </div>
       <div id="fieldHistoryPanel" class="mobile-card field-card" hidden>
         <h3 id="fieldHistoryTitle" tabindex="-1"></h3>
-        <p id="fieldAssetMeta"></p><p id="fieldWarranty"></p><p id="fieldNextService"></p>
+        <p id="fieldAssetMeta"></p><div id="fieldTechnicalLinks"></div><p id="fieldWarranty"></p><p id="fieldNextService"></p>
         <img id="fieldPlate" class="field-plate" alt="Foto de la placa del equipo" hidden>
         <div class="actions">
           <button type="button" id="fieldEditAsset">Editar equipo</button>
@@ -260,6 +293,11 @@
             <label>Labor hasta<input name="laborWarranty" type="date"></label>
           </div>
           <label>Número de garantía, reclamaciones o notas<textarea name="warrantyNotes" maxlength="1400" rows="3"></textarea></label>
+        </details>
+        <details class="field-details"><summary>Documentación técnica</summary>
+          <label>Enlace del manual<input name="manualUrl" type="url" maxlength="600" placeholder="https://"></label>
+          <label>Enlace del diagrama eléctrico<input name="diagramUrl" type="url" maxlength="600" placeholder="https://"></label>
+          <label>Números de parte o notas técnicas<textarea name="partNotes" maxlength="1400" rows="3"></textarea></label>
         </details>
         <div data-field-photo class="field-photo"><label>Foto de la placa<input name="platePhoto" type="file" accept="image/*"></label><small role="status"></small><img alt="Foto de la placa" hidden><button type="button" hidden>Quitar foto</button></div>
         <p role="alert" class="field-error"></p><button type="submit" class="primary">Guardar equipo</button>
@@ -295,6 +333,7 @@
         <details class="field-details"><summary>Fotos del trabajo</summary><div class="field-columns">
           <div data-field-photo class="field-photo"><label>Foto antes<input name="photoBefore" type="file" accept="image/*"></label><small role="status"></small><img alt="Foto antes" hidden><button type="button" hidden>Quitar foto</button></div><div data-field-photo class="field-photo"><label>Foto después<input name="photoAfter" type="file" accept="image/*"></label><small role="status"></small><img alt="Foto después" hidden><button type="button" hidden>Quitar foto</button></div>
         </div></details>
+        <label><input type="checkbox" name="portalVisible"> Permitir descarga de este informe en el portal del cliente</label>
         <p role="alert" class="field-error"></p><button type="submit" class="primary">Guardar informe</button>
       </form>
     </dialog>

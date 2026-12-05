@@ -6,7 +6,9 @@ const request=(_cfg,body)=>confirmationRequest(body);
 export function appointmentMessage(s,c,profile,link){
  const day=new Date(s.date+'T12:00:00').toLocaleDateString('es-PR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  const [h,m]=String(s.time||'').split(':').map(Number),time=s.time?((h%12)||12)+':'+String(m).padStart(2,'0')+(h>=12?' p. m.':' a. m.'):'Por coordinar';
- return '¡Hola, '+(c.name||s.clientName||'cliente')+'! 👋\n\n'+(profile?.businessName||'Nuestro negocio')+' le informa que su cita está programada:\n\n📅 '+day+'\n🕒 '+time+'\n🔧 '+(s.title||'Servicio')+(s.address?'\n📍 '+s.address:'')+'\n\n'+(link?'Por favor, confirme su asistencia en este enlace:\n'+link:'Por favor, confirme su asistencia respondiendo a este mensaje.')+'\n\n¡Gracias!';
+ const booking=String(profile?.bookingUrl||'');
+ const change=/^https:\/\//i.test(booking)?'Si necesitas otra fecha, puedes coordinar aquí:\n'+booking:'Si necesitas otra fecha, responde a este mensaje para coordinar.';
+ return '¡Hola, '+(c.name||s.clientName||'cliente')+'! 👋\n\n'+(profile?.businessName||'Nuestro negocio')+' le informa que su cita está programada:\n\n📅 '+day+'\n🕒 '+time+'\n🔧 '+(s.title||'Servicio')+(s.address?'\n📍 '+s.address:'')+'\n\n'+(link?'Por favor, confirme su asistencia en este enlace:\n'+link:'Por favor, confirme su asistencia respondiendo a este mensaje.')+'\n\n'+change+'\n\n¡Gracias!';
 }
 export function createConfirmations({$,state,clientBy,phoneLink,statusBadge,docRef,updateDoc,serverTimestamp,showMobileNotice,render}){
  const dialog=$('confirmShareDialog'),anchor=$('confirmWhatsApp');let current=null,polling=false,preparing=false;

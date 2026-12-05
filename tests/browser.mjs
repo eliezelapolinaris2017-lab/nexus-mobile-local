@@ -22,7 +22,7 @@ for(const engine of [chromium,webkit]){
  try{
  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});const page=await context.newPage();const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message);});page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('BROWSER:',m.type(),m.text());});page.on('dialog',d=>d.type()==='prompt'?d.accept('Efectivo'):d.accept());
 
- const fakeOwner='11111111-1111-4111-8111-111111111111',cloudRows=[],invites=new Map(),quoteShares=new Map();let resendCount=0;
+ const fakeOwner='11111111-1111-4111-8111-111111111111',cloudRows=[],invites=new Map(),quoteShares=new Map(),customerChannels=new Map(),serviceRequests=[],teamMembers=[];let resendCount=0;
  // Use an explicit in-page mock transport in both browsers, so a failed route
  // cannot send test credentials or records to the production Supabase project.
  await context.exposeBinding('__novaTestCloud',async (_source,request)=>{
@@ -35,6 +35,37 @@ for(const engine of [chromium,webkit]){
   if(url.pathname==='/rest/v1/nova_workspaces'){
    if(method==='POST'){if(cloudRows.length)return reply({message:'duplicate'},409);cloudRows.push({owner_id:fakeOwner,revision:1,snapshot:body.snapshot,updated_at:new Date().toISOString()});return reply(cloudRows,201);}
    if(method==='PATCH'){const n=Number(url.searchParams.get('revision')?.slice(3));if(!cloudRows.length||cloudRows[0].revision!==n)return reply([]);Object.assign(cloudRows[0],{snapshot:body.snapshot,revision:n+1,updated_at:new Date().toISOString()});return reply(cloudRows);}return reply(cloudRows);
+  }
+  if(url.pathname==='/rest/v1/nova_team_members'){
+   if(method==='POST'){teamMembers.push(body);return reply(null,201);}
+   return reply(teamMembers);
+  }
+  if(url.pathname==='/rest/v1/rpc/nova_team_read'){
+   if(!body.p_owner)return reply([{name:'Prueba Local',role:'accountant',owner:fakeOwner}]);
+   return reply({business:'Prueba Local',role:'accountant',invoices:[{number:'FAC-1',date:'2026-12-01',tax:0,total:111.5,cost:50,status:'Pagada'}],payments:[{invoice:'FAC-1',date:'2026-12-01',amount:111.5,method:'ATH Móvil'}],purchases:[],expenses:[],supplierPayments:[],contracts:[]});
+  }
+  if(url.pathname==='/rest/v1/nova_public_channels'){
+   const id=url.searchParams.get('channel_id')?.slice(3);
+   if(method==='POST'){customerChannels.set(body.channel_id,body);return reply(null,201);}
+   if(method==='PATCH'){const row=customerChannels.get(id);if(row)Object.assign(row,body);return reply(null);}
+   return reply([...customerChannels.values()]);
+  }
+  if(url.pathname==='/rest/v1/nova_service_requests'){
+   const row=serviceRequests.find(item=>item.id===url.searchParams.get('id')?.slice(3));
+   if(method==='PATCH'){if(row)Object.assign(row,body);return reply(null);}
+   return reply(serviceRequests);
+  }
+  if(['/rest/v1/rpc/nova_customer_channel','/rest/v1/rpc/nova_service_request','/rest/v1/rpc/nova_customer_report'].includes(url.pathname)){
+   const hash='\\x'+createHash('sha256').update(body.p_token).digest('hex');
+   const channel=[...customerChannels.values()].find(row=>row.token_hash===hash&&!row.revoked_at);
+   if(!channel)return reply(null);
+   if(url.pathname.endsWith('nova_customer_report'))return reply(channel.purpose==='portal'?{profile:{businessName:'Prueba Local'},asset:{location:'Mini-split sala'},report:{date:'2026-12-01',type:'Diagnóstico',findings:'Diagnóstico de prueba'}}:null);
+   if(url.pathname.endsWith('nova_service_request')){
+    if(channel.purpose!=='intake')return reply(false);
+    serviceRequests.push({id:'33333333-3333-4333-8333-333333333333',name:body.p_name,phone:body.p_phone,address:body.p_address,request:body.p_message,source:body.p_source,status:'Nueva',created_at:new Date().toISOString()});
+    return reply(true);
+   }
+   return reply(channel.purpose==='portal'?{purpose:'portal',business:'Prueba Local',updatedAt:new Date().toISOString(),equipment:[{location:'Mini-split sala'}],appointments:[],reports:[{date:'2026-12-01',type:'Diagnóstico',unit:'Mini-split sala',reportId:'22222222-2222-4222-8222-222222222222'}],maintenance:[],invoices:[{number:'FAC-1',total:111.5,balance:25}]}:{purpose:'intake',business:'Prueba Local'});
   }
   if(url.pathname==='/rest/v1/nova_quote_shares'){
    const id=url.searchParams.get('quote_id')?.slice(3);
@@ -328,6 +359,54 @@ for(const engine of [chromium,webkit]){
  await page.waitForFunction(async()=>Object.values((await (await import('/local-db.js')).exportWorkspace()).records.invoices).some(invoice=>invoice.quoteId));
  const quoted=await workspace();
  assert.equal(Object.values(quoted.records.invoices).find(invoice=>invoice.quoteId).total,111.5);
+ await page.locator('#mCloseDoc').click();
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.locator('#mMore [data-tab=mCustomerAccess]').click();
+ await page.locator('#customerPortalClient').selectOption({label:'Cliente de prueba'});
+ await page.locator('#customerPortalLink').click();
+ await page.locator('#customerChannelDialog').waitFor({state:'visible'});
+ const portalPage=await context.newPage();
+ await portalPage.goto(await page.locator('#customerChannelUrl').inputValue());
+ await portalPage.getByText('Mini-split sala',{exact:true}).waitFor();
+ await portalPage.getByText(/Balance \$25.00/).waitFor();
+ const portalPdf=portalPage.waitForEvent('download');
+ await portalPage.getByRole('button',{name:'Descargar informe PDF'}).click();
+ assert.match((await portalPdf).suggestedFilename(),/^nova-informe-.*\.pdf$/);
+ await portalPage.close();
+ await page.locator('#customerChannelClose').click();
+ await page.locator('#customerIntakeLink').click();
+ await page.locator('#customerChannelDialog').waitFor({state:'visible'});
+ const intakePage=await context.newPage();
+ await intakePage.goto(await page.locator('#customerChannelUrl').inputValue());
+ await intakePage.locator('#customerIntake [name=name]').fill('Prospecto de prueba');
+ await intakePage.locator('#customerIntake [name=phone]').fill('7875550101');
+ await intakePage.locator('#customerIntake [name=address]').fill('Dirección de prueba');
+ await intakePage.locator('#customerIntake [name=message]').fill('Quisiera mantenimiento');
+ await intakePage.locator('#customerIntake [name=source]').selectOption('Google');
+ await intakePage.locator('#customerIntake button').click();
+ await intakePage.getByText(/Solicitud recibida/).waitFor();
+ await intakePage.close();
+ await page.locator('#customerChannelClose').click();
+ await page.locator('#customerRefresh').click();
+ await page.locator('#customerRequestList').getByText('Prospecto de prueba').waitFor();
+ await page.locator('[data-request-status]').selectOption('Contactada');
+ await page.waitForFunction(()=>document.querySelector('[data-request-status]').value==='Contactada');
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.locator('#mMore [data-tab=mTeam]').click();
+ await page.locator('#teamInviteForm [name=email]').fill('counter@example.com');
+ await page.locator('#teamInviteForm [name=role]').selectOption('accountant');
+ await page.locator('#teamInviteForm button[type=submit]').click();
+ await page.locator('#teamMembers').getByText('counter@example.com').waitFor();
+ const counterPage=await context.newPage();
+ await counterPage.goto(base+'team-public.html');
+ await counterPage.locator('#teamLogin [name=email]').fill('counter@example.com');
+ await counterPage.locator('#teamLogin [name=password]').fill('test-password');
+ await counterPage.locator('#teamLogin button').click();
+ await counterPage.getByText(/Margen \$61.50/).waitFor();
+ const teamCsv=counterPage.waitForEvent('download');
+ await counterPage.getByRole('button',{name:'Exportar CSV'}).click();
+ assert.match((await teamCsv).suggestedFilename(),/^nova-contable-.*\.csv$/);
+ await counterPage.close();
  assert.deepEqual(errors,[]);console.log(engine.name()+': configuración, factura, cobro, trabajo, respaldo y creación offline correctos');
  }finally{disconnected=false;await browser.close();}
 }
