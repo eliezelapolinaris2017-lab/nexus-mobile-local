@@ -85,6 +85,22 @@ for(const engine of [chromium,webkit]){
  const financeBackup=await workspace();assert.equal(Object.values(financeBackup.records.expenses)[0].amount,20);assert.equal(Object.values(financeBackup.records.purchasePayments)[0].amount,10);
  const financeDownload=page.waitForEvent('download');await page.locator('#finReport').click();assert.match((await financeDownload).suggestedFilename(),/^nova-finanzas-.*\.pdf$/);
 
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.getByRole('button',{name:/Refrigerantes/}).click();
+ await page.locator('#refrigerantOunces').fill('24');
+ assert.equal(await page.locator('#refrigerantPounds').inputValue(),'1.5');
+ await page.locator('#refrigerantPounds').fill('2,25');
+ assert.equal(await page.locator('#refrigerantOunces').inputValue(),'36');
+ await page.locator('#refrigerantPounds').fill('-1');
+ assert.equal(await page.locator('#refrigerantPounds').getAttribute('aria-invalid'),'true');
+ assert.equal(await page.locator('#refrigerantOunces').inputValue(),'');
+ assert.deepEqual(await page.locator('#refrigerantRows tr').filter({hasText:/^40\.0/}).locator('td').allTextContents(),['118.8','118.4']);
+ await page.locator('#refrigerantSelect').selectOption('R-454B');
+ assert.deepEqual(await page.locator('#refrigerantRows tr').filter({hasText:/^220\.0/}).locator('td').allTextContents(),['78.8','81.1']);
+ await page.locator('#refrigerantTemperatureUnit').selectOption('C');
+ assert.deepEqual(await page.locator('#refrigerantRows tr').filter({hasText:/^220\.0/}).locator('td').allTextContents(),['26.0','27.3']);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+
  await page.evaluate(async()=>{const m=await import('/local-db.js');const b=await m.exportWorkspace();await m.restoreWorkspace(b);});
  // Verify the actual application shell is present before disconnecting.
  const cached=await page.evaluate(async()=>{const reg=await navigator.serviceWorker.ready;const cache=await caches.keys();const names=cache.filter(x=>x.startsWith('nexus-mobile-local-'));const c=await caches.open(names.at(-1));return {controlled:!!navigator.serviceWorker.controller,html:!!(await c.match(new URL('index.html',reg.scope))),module:!!(await c.match(new URL('maintenance.js',reg.scope)))};});
@@ -95,6 +111,12 @@ for(const engine of [chromium,webkit]){
  disconnected=true;
  if(engine===chromium)await context.setOffline(true);
  await page.reload();await page.locator('#mobileApp').waitFor({state:'visible'});assert.equal(await page.evaluate(()=>navigator.onLine),false);assert.equal(await page.locator('#mobileBusiness').innerText(),'Prueba Local');
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.getByRole('button',{name:/Refrigerantes/}).click();
+ await page.locator('#refrigerantSelect').selectOption('R-407C');
+ assert.deepEqual(await page.locator('#refrigerantRows tr').filter({hasText:/^40\.0/}).locator('td').allTextContents(),['80.2','63.2']);
+ await page.locator('#refrigerantOunces').fill('8');
+ assert.equal(await page.locator('#refrigerantPounds').inputValue(),'0.5');
  const offline=await workspace();assert.equal(Object.keys(offline.records.invoices).length,1);assert.equal(Object.keys(offline.records.services).length,2);assert.ok(Object.values(offline.records.services).every(s=>s.status==='Completado'));
  await page.locator('nav [data-tab=mClients]').click();await page.locator('#mNewClientPanel summary').click();await page.locator('#mClientName').fill('Cliente offline');await page.locator('#mClientForm button[type=submit]').click();
  await page.waitForFunction(async()=>Object.keys((await (await import('/local-db.js')).exportWorkspace()).records.clients).length===2);
