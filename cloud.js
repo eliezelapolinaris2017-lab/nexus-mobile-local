@@ -19,6 +19,12 @@ const LEGACY='nexus-local-confirmations-config-v1';
 export const PROJECT_REF='cgpfpxueqciefclonghz';
 let ready=false,openApp=null,transitioning=false;
 export const cloudReady=()=>ready&&!!session;
+export async function quoteShareRequest(path = '', options = {}) {
+ if (!session) throw Error('Inicia sesión para compartir cotizaciones.');
+ let body = options.body;
+ if (options.method === 'POST') body = { ...body, owner_id: session.user.id };
+ return request('/rest/v1/nova_quote_shares' + path, { ...options, body, access: await access() });
+}
 export async function confirmationRequest(body){return request('/functions/v1/nova-confirmations',{method:'POST',access:await access(),body});}
 function legacyKey(){try{const c=JSON.parse(localStorage.getItem(LEGACY)||'null');return c?.ref===PROJECT_REF&&/^[a-f0-9]{64}$/.test(c.key)?c.key:null;}catch{return null;}}
 async function activateConfirmations(importLegacy=false){const key=importLegacy?legacyKey():null;await confirmationRequest({action:'provision',...(key?{legacyKey:key}:{})});if(key)localStorage.removeItem(LEGACY);}

@@ -443,5 +443,16 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
     if (fieldPdf || fieldShare) void exportReport(fieldPdf || fieldShare, Boolean(fieldShare));
   });
 
-  return { render, openLinked };
+  return {
+    render,
+    openLinked,
+    openAssetById(id) {
+      const asset = assetBy(id);
+      if (!asset) return;
+      showClient(asset.clientId);
+      selectedAsset = id;
+      renderHistory();
+      $('fieldHistoryTitle').focus();
+    },
+  };
 }

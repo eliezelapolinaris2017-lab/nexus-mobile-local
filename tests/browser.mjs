@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {chromium,webkit} from 'playwright';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -21,7 +22,7 @@ for(const engine of [chromium,webkit]){
  try{
  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});const page=await context.newPage();const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message);});page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log('BROWSER:',m.type(),m.text());});page.on('dialog',d=>d.type()==='prompt'?d.accept('Efectivo'):d.accept());
 
- const fakeOwner='11111111-1111-4111-8111-111111111111',cloudRows=[],invites=new Map();let resendCount=0;
+ const fakeOwner='11111111-1111-4111-8111-111111111111',cloudRows=[],invites=new Map(),quoteShares=new Map();let resendCount=0;
  // Use an explicit in-page mock transport in both browsers, so a failed route
  // cannot send test credentials or records to the production Supabase project.
  await context.exposeBinding('__novaTestCloud',async (_source,request)=>{
@@ -34,6 +35,19 @@ for(const engine of [chromium,webkit]){
   if(url.pathname==='/rest/v1/nova_workspaces'){
    if(method==='POST'){if(cloudRows.length)return reply({message:'duplicate'},409);cloudRows.push({owner_id:fakeOwner,revision:1,snapshot:body.snapshot,updated_at:new Date().toISOString()});return reply(cloudRows,201);}
    if(method==='PATCH'){const n=Number(url.searchParams.get('revision')?.slice(3));if(!cloudRows.length||cloudRows[0].revision!==n)return reply([]);Object.assign(cloudRows[0],{snapshot:body.snapshot,revision:n+1,updated_at:new Date().toISOString()});return reply(cloudRows);}return reply(cloudRows);
+  }
+  if(url.pathname==='/rest/v1/nova_quote_shares'){
+   const id=url.searchParams.get('quote_id')?.slice(3);
+   if(method==='POST'){if(quoteShares.has(body.quote_id))return reply({message:'duplicate'},409);quoteShares.set(body.quote_id,body);return reply(null,201);}
+   if(method==='PATCH'){const row=quoteShares.get(id);if(!row||row.approved_at)return reply([]);Object.assign(row,body);return reply([row]);}
+   return reply(id?[quoteShares.get(id)].filter(Boolean):[...quoteShares.values()]);
+  }
+  if(url.pathname==='/rest/v1/rpc/nova_quote_link'){
+   const hash='\\x'+createHash('sha256').update(body.p_token).digest('hex');
+   const row=[...quoteShares.values()].find(share=>share.token_hash===hash&&!share.revoked_at);
+   if(!row)return reply(null);
+   if(body.p_name&&!row.approved_at){row.approved_at=new Date().toISOString();row.approved_by=body.p_name;}
+   return reply({document:row.document,approved_at:row.approved_at,expires_at:row.expires_at});
   }
   if(url.pathname==='/functions/v1/nova-confirmations'){if(body.action==='provision')return reply({ok:true});if(body.action==='create'){invites.set(body.id,{id:body.id,token:body.token,state:'pending'});return reply({ok:true});}if(body.action==='revoke'){if(invites.has(body.id))invites.get(body.id).state='revoked';return reply({ok:true});}if(body.action==='status')return reply({items:body.ids.map(id=>invites.get(id)).filter(Boolean)});if(body.action==='confirm'){const i=[...invites.values()].find(i=>i.token===body.token);if(!i||i.state==='revoked')return reply({error:'invalid'},410);i.state='confirmed';return reply({state:'confirmed'});}}
   return reply({error:'unmocked'},404);
@@ -65,7 +79,7 @@ for(const engine of [chromium,webkit]){
  const downloadPromise=page.waitForEvent('download');await page.locator('#mDownloadDoc').click();const download=await downloadPromise;assert.match(download.suggestedFilename(),/\.pdf$/);await page.locator('#mCloseDoc').click();
  const workspace=()=>page.evaluate(async()=>{const m=await import('/local-db.js');return m.exportWorkspace();});
  let backup=await workspace();assert.equal(Object.keys(backup.records.clients).length,1);assert.equal(Object.keys(backup.records.invoices).length,1);
- await page.locator('nav [data-tab=mMore]').click();await page.locator('#mMore [data-tab=mAgenda]').click();await page.locator('#agendaNew').click();
+ await page.locator('nav [data-tab=mMore]').click();await page.locator('#mMore [data-tab=mAgenda]').click();await page.locator('#agendaNew').click();await page.locator('#agendaTech').fill('Técnico A');await page.locator('#agendaZone').fill('Trujillo Alto');
  await page.locator('#agendaClient').selectOption(Object.keys(backup.records.clients)[0]);await page.locator('#agendaTitle').fill('Cita de agenda');await page.locator('#agendaTime').fill('09:30');await page.locator('#agendaSave').click();await page.locator('#confirmShareDialog').waitFor({state:'visible'});const prepared=await page.locator('#confirmMessage').inputValue();assert.match(prepared,/Cliente de prueba/);assert.match(prepared,/9:30 a\. m\./);assert.match(prepared,/Prueba Local/);await page.locator('#confirmWhatsApp').waitFor({state:'visible'});assert.match(await page.locator('#confirmWhatsApp').getAttribute('href'),/^https:\/\/wa.me\/17875550100\?text=/);await page.waitForFunction(()=>document.getElementById('confirmMessage').value.includes('confirmar.html#'));assert.match(await page.locator('#confirmShareStatus').textContent(),/Enlace listo/);await page.locator('#confirmShareClose').click();await page.locator('#mAgendaList').getByText('Cita de agenda',{exact:true}).waitFor();
  await page.locator('.nova-bell').click();await page.locator('#novaAlertsList').getByText('Cita por confirmar',{exact:true}).waitFor();await page.locator('#novaAlertsList [data-alert-share]').click();await page.locator('#confirmShareDialog').waitFor({state:'visible'});await page.waitForFunction(()=>document.getElementById('confirmMessage').value.includes('confirmar.html#'));await page.locator('#confirmShareClose').click();
  await page.locator('#mAgendaList [data-agenda-edit]').click();await page.locator('#agendaTime').fill('10:30');await page.locator('#agendaSave').click();await page.locator('#confirmShareDialog').waitFor({state:'visible'});assert.match(await page.locator('#confirmMessage').inputValue(),/10:30 a\. m\./);await page.locator('#confirmShareClose').click();await page.locator('#mAgendaList').getByText('10:30 a. m.',{exact:true}).waitFor();
@@ -152,6 +166,18 @@ for(const engine of [chromium,webkit]){
 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
 
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.locator('#mMore [data-tab=mFinance]').click();
+ await page.locator('[data-fin-page=overview]').click();
+ const csvDownload=page.waitForEvent('download');
+ await page.locator('#finCsv').click();
+ assert.match((await csvDownload).suggestedFilename(),/^nova-movimientos-.*\.csv$/);
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.locator('#mMore [data-tab=mRecords]').click();
+ await page.locator('#novaGlobalSearch').fill('NOVA-123');
+ await page.locator('#novaSearchResults').getByText('Mini-split sala').waitFor();
+ await page.locator('#novaAuditPanel summary').click();
+ await page.locator('#novaAuditList').getByText('Creación · Informe técnico').first().waitFor();
  await page.locator('nav [data-tab=mMore]').click();
  await page.locator('#mMore [data-tab=mCatalog]').click();
  await page.locator('#catalogEditor summary').click();
@@ -268,6 +294,40 @@ for(const engine of [chromium,webkit]){
  await page.waitForFunction(async()=>Object.values((await (await import('/local-db.js')).exportWorkspace()).records.fieldReports).some(report=>report.recommendations==='Recomendación sin conexión'));
  await page.locator('nav [data-tab=mClients]').click();await page.locator('#mNewClientPanel summary').click();await page.locator('#mClientName').fill('Cliente offline');await page.locator('#mClientForm button[type=submit]').click();
  await page.waitForFunction(async()=>Object.keys((await (await import('/local-db.js')).exportWorkspace()).records.clients).length===2);
+ disconnected=false;
+ if (engine===chromium) await context.setOffline(false);
+ await page.evaluate(()=>sessionStorage.removeItem('nova-test-network-down'));
+ await page.reload();
+ await page.locator('#mobileApp').waitFor({state:'visible'});
+ await page.locator('nav [data-tab=mMore]').click();
+ await page.locator('#mMore [data-tab=mQuotes]').click();
+ await page.locator('#quoteEditor summary').click();
+ await page.locator('#quoteForm [name=clientId]').selectOption({index:1});
+ await page.locator('#quoteForm [name=title]').fill('Cotización para instalación');
+ await page.locator('#quoteForm [name=description]').fill('Instalación de prueba');
+ await page.locator('#quoteForm [name=price]').fill('100');
+ await page.locator('#quoteForm [name=depositUrl]').fill('https://example.com/test-deposit');
+ await page.locator('#quoteForm button[type=submit]').click();
+ await page.locator('#quoteList').getByText('Cotización para instalación').waitFor();
+ await page.locator('[data-quote-action=share]').click();
+ await page.locator('#quoteShareDialog').waitFor({state:'visible'});
+ const customerUrl=await page.locator('#quoteShareUrl').inputValue();
+ await page.locator('#quoteShareClose').click();
+ const clientPage=await context.newPage();
+ await clientPage.goto(customerUrl);
+ await clientPage.locator('#quoteLines').getByText(/Instalación de prueba/).waitFor();
+ assert.equal(await clientPage.locator('#quoteDeposit').isVisible(),false);
+ await clientPage.locator('#quoteApprove [name=name]').fill('Cliente de prueba');
+ await clientPage.locator('#quoteApprove input[type=checkbox]').check();
+ await clientPage.getByRole('button',{name:'Aprobar cotización'}).click();
+ await clientPage.getByText(/Cotización aprobada el/).waitFor();
+ assert.equal(await clientPage.locator('#quoteDeposit').getAttribute('href'),'https://example.com/test-deposit');
+ await clientPage.close();
+ await page.locator('[data-quote-action=refresh]').click();
+ await page.locator('[data-quote-action=convert]').click();
+ await page.waitForFunction(async()=>Object.values((await (await import('/local-db.js')).exportWorkspace()).records.invoices).some(invoice=>invoice.quoteId));
+ const quoted=await workspace();
+ assert.equal(Object.values(quoted.records.invoices).find(invoice=>invoice.quoteId).total,111.5);
  assert.deepEqual(errors,[]);console.log(engine.name()+': configuración, factura, cobro, trabajo, respaldo y creación offline correctos');
  }finally{disconnected=false;await browser.close();}
 }

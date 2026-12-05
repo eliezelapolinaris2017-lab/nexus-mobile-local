@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Cotización · Nova Cloud</title>
+  <link rel="stylesheet" href="quote-public.css">
+</head>
+<body>
+  <main>
+    <p class="brand">NOVA CLOUD</p>
+    <h1>Cotización</h1>
+    <p id="quoteStatus" role="status">Cargando cotización…</p>
+    <article id="quoteDocument" hidden>
+      <h2 id="quoteBusiness"></h2>
+      <p id="quoteHeader"></p>
+      <div id="quoteLines"></div>
+      <p id="quoteTax"></p>
+      <p class="total" id="quoteTotal"></p>
+      <p id="quoteNotes"></p>
+      <a id="quoteDeposit" target="_blank" rel="noopener noreferrer" hidden>Pagar depósito</a>
+    </article>
+    <form id="quoteApprove" hidden>
+      <label>Tu nombre completo<input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
+      <label class="acknowledge"><input type="checkbox" required> He revisado y apruebo esta cotización.</label>
+      <button type="submit">Aprobar cotización</button>
+    </form>
+  </main>
+  <script type="module" src="quote-public.js"></script>
+</body>
+</html>

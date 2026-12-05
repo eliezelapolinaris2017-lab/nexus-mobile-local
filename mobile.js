@@ -8,6 +8,7 @@ import { createFinance } from './finance.js';
 import { renderInvoicePdf } from './invoice-pdf.js';
 import { setupHvac } from './hvac-codes.js';
 import { setupRefrigerants } from './refrigerants.js';
+import { createQuotes } from './quotes.js';
 import { createContracts } from './contracts.js';
 import { createFieldWork } from './field-work.js';
 import {maintenanceKind,maintenanceMessage,addMonthsClamped} from './maintenance.js';
@@ -35,8 +36,8 @@ const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + Number(n |
 const plusMonths = (date, months = 6) => addMonthsClamped(date||today(),Number(months||6));
 
 let unsub = [];
-let state = { profile:null, clients:[], services:[], quotes:[], followups:[], invoices:[], payments:[], assets:[], contracts:[], expenses:[], suppliers:[], purchases:[], purchasePayments:[], inventory:[], stockUsage:[], fieldReports:[], catalog:[], stockLocations:[], stockMovements:[], purchaseOrders:[] };
-const COLS = ['clients', 'services', 'quotes', 'followups', 'invoices', 'payments', 'assets', 'contracts','expenses','suppliers','purchases','purchasePayments','inventory','stockUsage','fieldReports','catalog','stockLocations','stockMovements','purchaseOrders'];
+let state = { profile:null, clients:[], services:[], quotes:[], followups:[], invoices:[], payments:[], assets:[], contracts:[], expenses:[], suppliers:[], purchases:[], purchasePayments:[], inventory:[], stockUsage:[], fieldReports:[], catalog:[], stockLocations:[], stockMovements:[], purchaseOrders:[], auditLog:[] };
+const COLS = ['clients', 'services', 'quotes', 'followups', 'invoices', 'payments', 'assets', 'contracts','expenses','suppliers','purchases','purchasePayments','inventory','stockUsage','fieldReports','catalog','stockLocations','stockMovements','purchaseOrders','auditLog'];
 function uid(){ return 'local'; }
 function colRef(c){ return collection(db, 'users', uid(), c); }
 function docRef(c, id){ return doc(db, 'users', uid(), c, id); }
@@ -105,10 +106,10 @@ let documentOrigin=null;
 function switchTab(id){
   if (!document.getElementById(id)?.classList.contains('mobile-view')) return;
   viewMemory.save();
-  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mCatalog:'Catálogo',mContracts:'Contratos',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
+  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mCatalog:'Catálogo',mContracts:'Contratos',mQuotes:'Cotizaciones',mRecords:'Buscar registros',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
   document.querySelector('.mobile-top p').textContent = titles[id] || 'Nexus Mobile Local';
   document.querySelectorAll('.mobile-tabs button').forEach(b => {
-    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mCatalog','mContracts','mAlerts','mFinance'].includes(id));
+    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mCatalog','mContracts','mQuotes','mRecords','mAlerts','mFinance'].includes(id));
     b.setAttribute('aria-current', selected ? 'page' : 'false');
   });
   document.querySelectorAll('.mobile-view').forEach(v => v.classList.toggle('active', v.id === id));
@@ -117,6 +118,8 @@ function switchTab(id){
   if(id==='mField')fieldWork?.render();
   if(id==='mCatalog')renderCatalog();
   if(id==='mContracts')contracts?.render();
+  if(id==='mQuotes')quotes?.open();
+  if(id==='mRecords')renderGlobalSearch();
   if(id==='mAgenda'){agenda.render();agenda.refreshConfirmations();}if(id==='mAlerts')alertCenter.render();if(id==='mFinance')finance.render();
 }
 
@@ -230,7 +233,7 @@ async function saveMobileFollowup(e){
 
 setupPwaInstall();
 function renderAll(){return viewMemory.preserve(()=>renderAllContent());}
-function renderAllContent(){ renderServices(); renderSelects(); renderDashboard(); renderInvoices(); renderFollowups(); renderClients(); renderHistory(); renderSyncDetails(); renderSummary(); renderMobileTools(); alertCenter.render(); finance.render(); renderCatalog(); if($("mContracts")?.classList.contains("active"))contracts?.render(); if($("mField")?.classList.contains("active"))fieldWork?.render(); fieldWork?.openLinked(); }
+function renderAllContent(){ renderServices(); renderSelects(); renderDashboard(); renderInvoices(); renderFollowups(); renderClients(); renderHistory(); renderSyncDetails(); renderSummary(); renderMobileTools(); alertCenter.render(); finance.render(); renderCatalog(); if($("mRecords")?.classList.contains("active"))renderGlobalSearch(); if($("mQuotes")?.classList.contains("active"))quotes?.render(); if($("mContracts")?.classList.contains("active"))contracts?.render(); if($("mField")?.classList.contains("active"))fieldWork?.render(); fieldWork?.openLinked(); }
 function renderSelects(){
   const opts = state.clients.map(c => `<option value="${esc(c.id)}">${esc(c.name || 'Cliente')}</option>`).join('');
   ['mInvClient', 'mFollowClient'].forEach(id => { const el = $(id); if(el){ const prev = el.value; el.innerHTML = `<option value="">Seleccionar cliente</option>${opts}`; if(prev) el.value = prev; } });
@@ -385,7 +388,11 @@ function maintenanceHistorySentence(f){
 }
 function mobileFollowupMessage(f,c){
   const name=String(c.name||f.clientName||'').trim();
-  if(f.autoMaintenance||/manten/i.test(f.type||''))return maintenanceMessage(f,name,state.profile?.businessName);
+  if(f.autoMaintenance||/manten/i.test(f.type||'')){
+    const message=maintenanceMessage(f,name,state.profile?.businessName);
+    const booking=String(state.profile?.bookingUrl||'');
+    return /^https:\/\//i.test(booking)?message+' Puedes coordinar tu cita aquí: '+booking:message;
+  }
   if(mobileIsQuoteFollowup(f)){
     const quote=state.quotes.find(q=>q.id===f.sourceId) || {};
     const number=String(f.quoteNumber||quote.number||'').trim();
@@ -826,6 +833,47 @@ partialPaymentForm?.addEventListener('submit', async event => {
   }
 });
 
+function renderGlobalSearch() {
+  const query = normalizeClientSearch($('novaGlobalSearch')?.value);
+  if (!$('novaSearchResults')) return;
+  const groups = [
+    ['Cliente','client',state.clients,row=>row.name,row=>[row.phone,row.email,row.address]],
+    ['Equipo','asset',state.assets,row=>row.location||row.model,row=>[row.serial,row.brand,row.model,clientBy(row.clientId).name,row.address]],
+    ['Trabajo','work',state.services,row=>row.title||row.serviceType,row=>[row.date,row.status,clientBy(row.clientId).name]],
+    ['Factura','invoice',state.invoices,row=>row.number,row=>[row.date,row.clientName,row.serviceTitle]],
+  ];
+  const results = query.length < 2 ? [] : groups.flatMap(([kind,target,rows,title,detail]) => rows
+    .map(row=>({ kind,target,id:row.id,title:title(row)||kind,detail:detail(row).filter(Boolean).join(' · ') }))
+    .filter(row=>query.split(/\s+/).every(word=>normalizeClientSearch([row.title,row.detail].join(' ')).includes(word)))
+    .slice(0,20));
+  $('novaSearchResults').innerHTML = results.length ? results.map(row =>
+    `<article class="row-card"><div class="top"><div><small>${row.kind}</small><h4>${esc(row.title)}</h4><p>${esc(row.detail)}</p></div>
+    <button type="button" data-global-target="${row.target}" data-global-id="${esc(row.id)}">Abrir</button></div></article>`
+  ).join('') : '<p class="empty">'+(query.length<2?'Escribe al menos dos caracteres.':'No se encontraron registros.')+'</p>';
+  if (!$('novaAuditPanel').open) return;
+  const names={clients:'Cliente',services:'Trabajo',invoices:'Factura',assets:'Equipo',contracts:'Contrato',fieldReports:'Informe técnico',purchases:'Compra',purchaseOrders:'Orden de compra',inventory:'Inventario',quotes:'Cotización'};
+  const list=state.auditLog.slice().sort((a,b)=>String(b.at).localeCompare(a.at)).slice(0,100);
+  $('novaAuditList').innerHTML=list.length?list.map(row=>`<article class="row-card"><div class="top"><h4>${esc(row.action)} · ${esc(names[row.collection]||row.collection)}</h4><span>${esc(new Date(row.at).toLocaleString('es-PR'))}</span></div><p>Registro ${esc(String(row.recordId).slice(0,8))}</p></article>`).join(''):'<p class="empty">No hay cambios registrados.</p>';
+}
+$('novaGlobalSearch')?.addEventListener('input',renderGlobalSearch);
+$('novaAuditPanel')?.addEventListener('toggle',renderGlobalSearch);
+$('novaSearchResults')?.addEventListener('click',event=>{
+  const button=event.target.closest('[data-global-target]');
+  if(!button)return;
+  const id=button.dataset.globalId;
+  const target=button.dataset.globalTarget;
+  if(target==='invoice'){openInvoiceDoc(id);return;}
+  if(target==='asset'){fieldWork?.openAssetById(id);return;}
+  if(target==='client'){$('mClientSearch').value=clientBy(id).name||'';renderClients();switchTab('mClients');return;}
+  const work=state.services.find(row=>row.id===id);
+  if(!work)return;
+  const client=clientBy(work.clientId);
+  if(['Completado','Completada','Cancelado','Cancelada','Facturado'].includes(work.status)){
+    $('mHistorySearch').value=work.title||client.name||'';renderHistory();switchTab('mHistory');
+  }else{
+    $('mServiceSearch').value=work.title||client.name||'';renderServices();switchTab('mServices');
+  }
+});
 function renderCatalog() {
   const list = $('catalogList');
   if (!list) return;
@@ -899,6 +947,7 @@ $('mReceivableSearch')?.addEventListener('input',renderMobileTools);
 $('mFollowSearch')?.addEventListener('input',renderFollowups);
 setupHvac($,esc);
 setupRefrigerants($);
+const quotes = $("mQuotes") ? createQuotes({ $, state, today, clientBy, esc, showMobileNotice, money, colRef, docRef, addDoc, updateDoc, openInvoice: (id, invoice) => openInvoiceDoc(id, invoice) }) : null;
 const contracts = $("mContracts") ? createContracts({ $, state, today, clientBy, esc, showMobileNotice }) : null;
 const fieldWork = $("mField") ? createFieldWork({ $, state, esc, today, clientBy, switchTab, showMobileNotice, downloadPdfFile }) : null;
 

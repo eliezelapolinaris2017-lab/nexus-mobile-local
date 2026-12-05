@@ -1,0 +1,13 @@
+:root { font: 16px/1.5 system-ui, sans-serif; color: #1e2440; background: #f3f3fb; }
+main { margin: 32px auto; max-width: 640px; padding: 28px; background: white; border-radius: 18px; box-shadow: 0 14px 50px #24254e14; }
+.brand { color: #5143a4; font-weight: 800; letter-spacing: .12em; }
+h1, h2 { margin-top: 0; }
+article, form { border-top: 1px solid #dfdff0; padding-top: 16px; margin-top: 18px; }
+#quoteLines p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid #efeff8; }
+.total { font-size: 1.3rem; font-weight: 800; }
+#quoteNotes { white-space: pre-wrap; overflow-wrap: anywhere; }
+label:not(.acknowledge) { display: grid; gap: 6px; }
+input:not([type=checkbox]), button { font: inherit; padding: 10px; border-radius: 8px; border: 1px solid #a0a0bf; }
+.acknowledge { display: block; margin: 14px 0; }
+button { color: white; background: #5944b4; font-weight: 700; min-height: 44px; }
+@media(max-width:700px) { main { margin: 12px; padding: 20px; } }

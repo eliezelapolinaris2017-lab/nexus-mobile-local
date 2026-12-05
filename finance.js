@@ -188,6 +188,24 @@ export function createFinance({$,state,today,money,esc,colRef,docRef,addDoc,upda
  document.querySelectorAll('[data-fin-period]').forEach(b=>b.onclick=()=>{mode=b.dataset.finPeriod;document.querySelectorAll('[data-fin-period]').forEach(x=>x.classList.toggle('active',x===b));render();});
  document.querySelectorAll('[data-fin-page]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-fin-page]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('[data-fin-section]').forEach(x=>x.hidden=x.dataset.finSection!==b.dataset.finPage);});
  document.addEventListener('click',e=>{const pay=e.target.closest('[data-fin-pay]'),voidBtn=e.target.closest('[data-fin-void]'),receipt=e.target.closest('[data-fin-receipt]');if(pay){const p=state.purchases.find(x=>x.id===pay.dataset.finPay),balance=Math.max(0,C(p.total)-sum(state.purchasePayments.filter(x=>x.purchaseId===p.id),x=>C(x.amount)))/100;resetDate($('finPayForm'));$('finPayId').value=p.id;$('finPayAmount').max=String(balance);$('finPayAmount').value=balance.toFixed(2);$('finPayDialog').showModal();}if(voidBtn&&confirm('¿Anular este gasto? Se conservará el registro.'))perform(()=>updateDoc(docRef('expenses',voidBtn.dataset.finVoid),{status:'Anulado',voidedAt:new Date().toISOString()}),voidBtn);if(receipt){const data=state.expenses.find(x=>x.id===receipt.dataset.finReceipt)?.receipt;if(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data||'')){$('finReceiptImage').src=data;$('finReceiptDialog').showModal();}}});
+ $('finCsv')?.addEventListener('click',()=>{
+  const [from,to]=dateRange();
+  const {movements}=financialSummary(state,from,to);
+  const cell=value=>{
+   if(typeof value==='number')return value.toFixed(2);
+   const text=String(value??'');
+   const safe=/^[\s\t\r]*[=+\-@]/.test(text)?"'"+text:text;
+   return '"'+safe.replaceAll('"','""')+'"';
+  };
+  const rows=[['Fecha','Tipo','Referencia','Importe USD'],...movements.map(row=>[row.date,row.type,row.title,row.amount/100])];
+  const file=new Blob(['\uFEFF',rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(file);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='nova-movimientos-'+from+'-'+to+'.csv';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),3000);
+ });
  $('finReport').onclick=()=>{try{const PDF=window.jspdf?.jsPDF;if(!PDF)throw Error('No se encuentra el generador PDF.');const [from,to]=dateRange(),s=financialSummary(state,from,to),pdf=new PDF();let y=18;const line=(t,bold=false)=>{pdf.setFont('helvetica',bold?'bold':'normal');pdf.setFontSize(bold?14:10);const lines=pdf.splitTextToSize(String(t),180);for(const l of lines){if(y>278){pdf.addPage();y=18;}pdf.text(l,15,y);y+=6;}};line(state.profile.businessName||'Nova Cloud',true);line('Informe de flujo de caja | '+from+' a '+to,true);for(const [t,n] of [['Cobrado',s.gross],['IVU estimado en cobros',s.tax],['Ingresos sin IVU',s.income],['Sin clasificar',s.unknown],['Gastos pagados',s.expenses],['Compras pagadas',s.purchasePayments],['Flujo de caja',s.netCash],['Excedente operativo estimado',s.operatingCash],['Por cobrar (total)',s.receivable],['Por pagar (total)',s.supplierBalance]])line(t+': '+money(n));line('Estimacion de caja, no utilidad contable ni planilla fiscal.');line('Movimientos',true);for(const m of s.movements)line(m.date+' | '+m.title+' | '+money(m.amount/100));pdf.save('nova-finanzas-'+from+'-'+to+'.pdf');}catch(e){showMobileNotice(e.message,'danger');}};
  return {render};
 }
