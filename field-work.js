@@ -2,11 +2,12 @@ import { saveEquipment, saveFieldReport } from './local-db.js';
 import { normalizeClientSearch } from './client-search.js';
 import { refrigerants } from './refrigerant-data.js';
 import { checklists, readings, installationReadings, refrigerantLog, readNumber, lineTemperatureDifference } from './field-readings.js';
+import qrcode from './vendor/qrcode-generator.js';
 import { renderFieldPdf } from './field-pdf.js';
 
 const numberFields = new Set([...readings, ...installationReadings, ...refrigerantLog.slice(0, 2)].map(([key]) => key));
 const assetFields = ['clientId', 'address', 'location', 'brand', 'model', 'serial', 'btu', 'refrigerant', 'installed', 'intervalMonths', 'partsWarranty', 'compressorWarranty', 'laborWarranty', 'warrantyNotes'];
-const reportFields = ['assetId', 'serviceId', 'date', 'type', 'code', 'symptoms', 'findings', 'work', 'recommendations'];
+const reportFields = ['assetId', 'serviceId', 'contractId', 'date', 'type', 'code', 'symptoms', 'findings', 'work', 'recommendations'];
 const reportGroups = { before: readings, after: readings, installation: installationReadings, refrigerantLog };
 
 async function resizePhoto(file) {
@@ -47,6 +48,7 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
   let assetId = '';
   let reportId = '';
   let pendingService = '';
+  let openedLink = '';
   let assetPhoto = {};
   let reportPhotos = {};
 
@@ -197,6 +199,16 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
     assetDialog.showModal();
   }
 
+  function refreshContracts(value = reportForm.elements.namedItem('contractId').value) {
+    const asset = assetBy(reportForm.elements.namedItem('assetId').value);
+    const date = reportForm.elements.namedItem('date').value;
+    const isMaintenance = ['Mantenimiento preventivo','Limpieza profunda'].includes(reportType.value);
+    const eligible = !asset || !isMaintenance ? [] : state.contracts.filter(contract =>
+      contract.type === 'maintenance' && contract.clientId === asset.clientId &&
+      contract.assetIds.includes(asset.id) && contract.start <= date && contract.end >= date);
+    options(reportForm.elements.namedItem('contractId'), 'Sin contrato', eligible, contract => contract.name, value);
+  }
+
   function setChecklist(checklist = []) {
     $('fieldChecklist').innerHTML = (checklists[reportType.value] || []).map(item => `
       <label class="field-check"><input type="checkbox" name="checklist" value="${esc(item)}" ${checklist.includes(item) ? 'checked' : ''}>${esc(item)}</label>`).join('');
@@ -222,6 +234,7 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
     $('fieldReportDialogTitle').textContent = existing ? 'Editar informe técnico' : 'Nuevo informe técnico';
     $('fieldReportWork').textContent = service?.title || '';
     setChecklist(existing?.checklist || []);
+    refreshContracts(existing?.contractId || '');
     reportForm.querySelectorAll('[data-field-calculate] + p').forEach(output => { output.textContent = ''; });
     if (!relevantAssets.length) {
       showMobileNotice('Registra el equipo del cliente antes de preparar el informe.');
@@ -308,6 +321,68 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
     }
   }
 
+  function downloadLabel() {
+    const asset = assetBy(selectedAsset);
+    const PDF = window.jspdf?.jsPDF;
+    if (!asset || !PDF) return;
+    try {
+      const url = new URL('index.html', location.href);
+      url.hash = 'equipo=' + encodeURIComponent(asset.id);
+      const code = qrcode(0, 'M');
+      code.addData(url.href);
+      code.make();
+      const size = code.getModuleCount();
+      const pdf = new PDF({ orientation: 'landscape', unit: 'pt', format: [288, 180] });
+      const module = 2;
+      const left = 16;
+      const top = (180 - size * module) / 2;
+      pdf.setFillColor(0);
+      for (let row = 0; row < size; row++) {
+        for (let column = 0; column < size; column++) {
+          if (code.isDark(row, column)) pdf.rect(left + column * module, top + row * module, module, module, 'F');
+        }
+      }
+      const x = left + size * module + 16;
+      const labelWidth = 288 - x - 15;
+      let y = 37;
+      const text = (value, fontSize, style = 'normal') => {
+        pdf.setFont('helvetica', style);
+        pdf.setFontSize(fontSize);
+        const lines = pdf.splitTextToSize(value, labelWidth).slice(0, 3);
+        pdf.text(lines, x, y);
+        y += lines.length * (fontSize + 2) + 7;
+      };
+      text(state.profile?.businessName || 'Nova Cloud', 13, 'bold');
+      text(asset.location || 'Equipo HVAC', 12, 'bold');
+      text([asset.brand, asset.model].filter(Boolean).join(' '), 10);
+      text('Abre el expediente con tu cuenta de Nova Cloud.', 9);
+      pdf.save('nova-etiqueta-qr-' + asset.id.slice(0, 8) + '.pdf');
+    } catch (error) {
+      showMobileNotice(error.message || 'No se pudo crear la etiqueta.', 'danger');
+    }
+  }
+
+  function openLinked() {
+    const link = location.hash;
+    if (openedLink === link) return;
+    if (!link.startsWith('#equipo=')) {
+      openedLink = '';
+      return;
+    }
+    const id = link.slice('#equipo='.length);
+    const asset = assetBy(id);
+    if (!asset) return;
+    openedLink = link;
+    $('fieldSearch').value = '';
+    options(clientFilter, 'Todos los clientes', state.clients, clientLabel, asset.clientId);
+    selectedAsset = id;
+    switchTab('mField');
+  }
+
+  addEventListener('hashchange', () => {
+    if (!$('mobileApp').classList.contains('hidden')) openLinked();
+  });
+
   function showClient(clientId) {
     $('fieldSearch').value = '';
     options(clientFilter, 'Todos los clientes', state.clients, clientLabel, clientId);
@@ -317,10 +392,12 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
     render();
   }
 
-  reportType.addEventListener('change', () => setChecklist());
+  reportType.addEventListener('change', () => { setChecklist(); refreshContracts(); });
+  for (const field of ['assetId','date']) reportForm.elements.namedItem(field).addEventListener('change', () => refreshContracts());
   $('fieldSearch').addEventListener('input', render);
   clientFilter.addEventListener('change', () => { selectedAsset = ''; render(); });
   $('fieldNewAsset').addEventListener('click', () => openAsset(null, clientFilter.value));
+  $('fieldQrLabel').addEventListener('click', downloadLabel);
   $('fieldEditAsset').addEventListener('click', () => openAsset(assetBy(selectedAsset)));
   $('fieldNewReport').addEventListener('click', () => openReport(assetBy(selectedAsset)));
   $('fieldAssetClose').addEventListener('click', () => { pendingService = ''; assetDialog.close(); });
@@ -366,5 +443,5 @@ export function createFieldWork({ $, state, esc, today, clientBy, switchTab, sho
     if (fieldPdf || fieldShare) void exportReport(fieldPdf || fieldShare, Boolean(fieldShare));
   });
 
-  return { render };
+  return { render, openLinked };
 }

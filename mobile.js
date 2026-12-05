@@ -8,6 +8,7 @@ import { createFinance } from './finance.js';
 import { renderInvoicePdf } from './invoice-pdf.js';
 import { setupHvac } from './hvac-codes.js';
 import { setupRefrigerants } from './refrigerants.js';
+import { createContracts } from './contracts.js';
 import { createFieldWork } from './field-work.js';
 import {maintenanceKind,maintenanceMessage,addMonthsClamped} from './maintenance.js';
 const APP_VERSION = 'NOVA 3.2.2 HVAC';
@@ -34,8 +35,8 @@ const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + Number(n |
 const plusMonths = (date, months = 6) => addMonthsClamped(date||today(),Number(months||6));
 
 let unsub = [];
-let state = { profile:null, clients:[], services:[], quotes:[], followups:[], invoices:[], payments:[], assets:[], contracts:[], expenses:[], suppliers:[], purchases:[], purchasePayments:[], inventory:[], stockUsage:[], fieldReports:[] };
-const COLS = ['clients', 'services', 'quotes', 'followups', 'invoices', 'payments', 'assets', 'contracts','expenses','suppliers','purchases','purchasePayments','inventory','stockUsage','fieldReports'];
+let state = { profile:null, clients:[], services:[], quotes:[], followups:[], invoices:[], payments:[], assets:[], contracts:[], expenses:[], suppliers:[], purchases:[], purchasePayments:[], inventory:[], stockUsage:[], fieldReports:[], catalog:[], stockLocations:[], stockMovements:[], purchaseOrders:[] };
+const COLS = ['clients', 'services', 'quotes', 'followups', 'invoices', 'payments', 'assets', 'contracts','expenses','suppliers','purchases','purchasePayments','inventory','stockUsage','fieldReports','catalog','stockLocations','stockMovements','purchaseOrders'];
 function uid(){ return 'local'; }
 function colRef(c){ return collection(db, 'users', uid(), c); }
 function docRef(c, id){ return doc(db, 'users', uid(), c, id); }
@@ -104,16 +105,18 @@ let documentOrigin=null;
 function switchTab(id){
   if (!document.getElementById(id)?.classList.contains('mobile-view')) return;
   viewMemory.save();
-  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
+  const titles = {mDashboard:'Tu operación en la calle',mServices:'Trabajos pendientes',mInvoice:'Nueva factura',mInvoices:'Facturas',mClients:'Clientes',mFollowups:'Seguimientos',mHistory:'Historial',mSync:'Configuración y respaldo',mMore:'Más herramientas',mAgenda:'Agenda de trabajo',mReceivable:'Cuentas por cobrar',mHvac:'Diagnóstico HVAC',mRefrigerants:'Refrigerantes',mField:'Equipos e informes',mCatalog:'Catálogo',mContracts:'Contratos',mAlerts:'Centro de notificaciones',mFinance:'Control financiero'};
   document.querySelector('.mobile-top p').textContent = titles[id] || 'Nexus Mobile Local';
   document.querySelectorAll('.mobile-tabs button').forEach(b => {
-    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mAlerts','mFinance'].includes(id));
+    const selected = b.dataset.tab === id || (b.dataset.tab === 'mMore' && ['mFollowups','mHistory','mSync','mAgenda','mReceivable','mHvac','mRefrigerants','mField','mCatalog','mContracts','mAlerts','mFinance'].includes(id));
     b.setAttribute('aria-current', selected ? 'page' : 'false');
   });
   document.querySelectorAll('.mobile-view').forEach(v => v.classList.toggle('active', v.id === id));
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   viewMemory.recall();
   if(id==='mField')fieldWork?.render();
+  if(id==='mCatalog')renderCatalog();
+  if(id==='mContracts')contracts?.render();
   if(id==='mAgenda'){agenda.render();agenda.refreshConfirmations();}if(id==='mAlerts')alertCenter.render();if(id==='mFinance')finance.render();
 }
 
@@ -227,7 +230,7 @@ async function saveMobileFollowup(e){
 
 setupPwaInstall();
 function renderAll(){return viewMemory.preserve(()=>renderAllContent());}
-function renderAllContent(){ renderServices(); renderSelects(); renderDashboard(); renderInvoices(); renderFollowups(); renderClients(); renderHistory(); renderSyncDetails(); renderSummary(); renderMobileTools(); alertCenter.render(); finance.render(); if($("mField")?.classList.contains("active"))fieldWork?.render(); }
+function renderAllContent(){ renderServices(); renderSelects(); renderDashboard(); renderInvoices(); renderFollowups(); renderClients(); renderHistory(); renderSyncDetails(); renderSummary(); renderMobileTools(); alertCenter.render(); finance.render(); renderCatalog(); if($("mContracts")?.classList.contains("active"))contracts?.render(); if($("mField")?.classList.contains("active"))fieldWork?.render(); fieldWork?.openLinked(); }
 function renderSelects(){
   const opts = state.clients.map(c => `<option value="${esc(c.id)}">${esc(c.name || 'Cliente')}</option>`).join('');
   ['mInvClient', 'mFollowClient'].forEach(id => { const el = $(id); if(el){ const prev = el.value; el.innerHTML = `<option value="">Seleccionar cliente</option>${opts}`; if(prev) el.value = prev; } });
@@ -823,10 +826,80 @@ partialPaymentForm?.addEventListener('submit', async event => {
   }
 });
 
+function renderCatalog() {
+  const list = $('catalogList');
+  if (!list) return;
+  const select = $('mInvoiceCatalog');
+  const selected = select.value;
+  const products = state.inventory.map(product => ({ id:'stock-'+product.id, description:product.name, kind:'Inventario', price:product.price, taxable:true }));
+  const items = [...state.catalog, ...products].sort((a,b) => String(a.description||'').localeCompare(String(b.description||''),'es'));
+  select.replaceChildren(new Option('Seleccionar partida',''), ...items.map(item => new Option(item.description+' · '+money(item.price),item.id)));
+  select.value = items.some(item=>item.id===selected) ? selected : '';
+  $('mInvoiceCatalogAdd').disabled = !select.value;
+  const query = normalizeClientSearch($('catalogSearch').value);
+  const matches = items.filter(item => normalizeClientSearch([item.description,item.kind].join(' ')).includes(query));
+  list.innerHTML = matches.length ? matches.map(item =>
+    `<article class="row-card"><div class="top"><div><h4>${esc(item.description)}</h4><p>${esc(item.kind)}</p></div><b>${money(item.price)}</b></div>
+    ${item.kind==='Inventario'?'':`<button type="button" data-catalog-edit="${esc(item.id)}">Editar partida</button>`}</article>`
+  ).join('') : '<p class="empty">No hay partidas para esta búsqueda.</p>';
+}
+
+const catalogForm = $('catalogForm');
+catalogForm?.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = catalogForm.querySelector('[type=submit]');
+  if (button.disabled) return;
+  const values = new FormData(catalogForm);
+  const id = values.get('id');
+  const item = { description: values.get('description').trim(), kind: values.get('kind'), price: Number(values.get('price')), taxable: values.has('taxable') };
+  if (!item.description) return showMobileNotice('Escribe una descripción.', 'danger');
+  button.disabled = true;
+  try {
+    if (id) await updateDoc(docRef('catalog',id), item);
+    else await addDoc(colRef('catalog'), item);
+    resetCatalogForm();
+    $('catalogEditor').open = false;
+    showMobileNotice('Partida guardada.', 'ok');
+  } catch (error) {
+    showMobileNotice(error.message || 'No se pudo guardar la partida.', 'danger');
+  } finally {
+    button.disabled = false;
+  }
+});
+function resetCatalogForm() {
+  catalogForm.reset();
+  catalogForm.elements.namedItem('id').value = '';
+}
+$('catalogNew')?.addEventListener('click', resetCatalogForm);
+$('catalogSearch')?.addEventListener('input', renderCatalog);
+$('catalogList')?.addEventListener('click', event => {
+  const button = event.target.closest('[data-catalog-edit]');
+  const item = button && state.catalog.find(row=>row.id===button.dataset.catalogEdit);
+  if (!item) return;
+  for (const name of ['id','description','kind','price']) catalogForm.elements.namedItem(name).value = item[name];
+  catalogForm.elements.namedItem('taxable').checked = item.taxable;
+  $('catalogEditor').open = true;
+  catalogForm.elements.namedItem('description').focus();
+});
+$('mInvoiceCatalog')?.addEventListener('change', event => { $('mInvoiceCatalogAdd').disabled = !event.target.value; });
+$('mInvoiceCatalogAdd')?.addEventListener('click', () => {
+  const select = $('mInvoiceCatalog');
+  const stocked = select.value.startsWith('stock-') ? state.inventory.find(row => row.id===select.value.slice(6)) : null;
+  const item = stocked ? { description:stocked.name,price:stocked.price,taxable:true } : state.catalog.find(row=>row.id===select.value);
+  if (!item) return;
+  if (invoiceLines.length===1 && !invoiceLines[0].description && !invoiceLines[0].price && !invoiceLines[0].discount) invoiceLines=[];
+  invoiceLines.push(newLine(item.description,1,item.price,0,item.taxable));
+  select.value='';
+  $('mInvoiceCatalogAdd').disabled=true;
+  renderInvoiceLines();
+  renderSummary();
+});
+
 $('mReceivableSearch')?.addEventListener('input',renderMobileTools);
 $('mFollowSearch')?.addEventListener('input',renderFollowups);
 setupHvac($,esc);
 setupRefrigerants($);
+const contracts = $("mContracts") ? createContracts({ $, state, today, clientBy, esc, showMobileNotice }) : null;
 const fieldWork = $("mField") ? createFieldWork({ $, state, esc, today, clientBy, switchTab, showMobileNotice, downloadPdfFile }) : null;
 
 $('mInvoicesSearch')?.addEventListener('input',()=>{mobileInvoiceListLimit=40;renderMobileInvoiceList();});

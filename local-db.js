@@ -1,8 +1,9 @@
-import {maintenanceReminder,completeMaintenance,maintenanceDate,scheduleEquipmentMaintenance} from './maintenance.js';
+import {maintenanceKind,maintenanceReminder,completeMaintenance,maintenanceDate,scheduleEquipmentMaintenance} from './maintenance.js';
+import { warehouse, stockAt, adjustStock } from './stock-locations.js';
 const KEY='nexus-mobile-local-v1';
 const coreCollections=['clients','services','quotes','followups','invoices','payments','assets','contracts'];
 const financeCollections=['expenses','suppliers','purchases','purchasePayments','inventory','stockUsage'];
-const optionalCollections=[...financeCollections,'fieldReports'];
+const optionalCollections=[...financeCollections,'fieldReports','catalog','stockLocations','stockMovements','purchaseOrders'];
 const collections=[...coreCollections,...optionalCollections];
 const empty=()=>({schema:1,profile:null,records:Object.fromEntries(collections.map(c=>[c,{}])),sequences:{}});
 let opening;const listeners=new Map();
@@ -42,7 +43,7 @@ function check(c){if(!collections.includes(c))throw new Error('Colección no vá
 function notify(c){for(const cb of listeners.get(c)||[])cb();channel?.postMessage(c);}
 if(channel)channel.onmessage=e=>{if(e.data==='cloud-change'){globalThis.dispatchEvent?.(new Event('nova-local-change'));return;}for(const cb of listeners.get(e.data)||[])cb();};
 export function onSnapshot(ref,success,error){check(ref.c);let active=true;const load=()=>transact(false,v=>Object.entries(v.records[ref.c]).map(([id,data])=>({id,data:()=>clone(data)}))).then(docs=>{if(active)success({docs});}).catch(e=>{if(active)error?.(e);});if(!listeners.has(ref.c))listeners.set(ref.c,new Set());listeners.get(ref.c).add(load);load();return()=>{active=false;listeners.get(ref.c)?.delete(load);};}
-export async function addDoc(ref,data){check(ref.c);const id=crypto.randomUUID();await transact(true,v=>{v.records[ref.c][id]=clone(data);if(['services','invoices'].includes(ref.c))maintenanceReminder(v.records,ref.c==='services'?'service':'invoice',id,v.records[ref.c][id],maintenanceDate());if(ref.c==='expenses'&&data.receipt&&new TextEncoder().encode(JSON.stringify(snapshot(v))).length>10000000)throw Error('La base se acerca al límite de almacenamiento. Guarda el gasto sin foto y conserva el recibo aparte.');});notify(ref.c);if(['services','invoices'].includes(ref.c))notify('followups');return {id};}
+export async function addDoc(ref,data){check(ref.c);const id=crypto.randomUUID();await transact(true,v=>{v.records[ref.c][id]=clone(data);if(ref.c==='inventory'&&Number(data.stock)>0)logStock(v.records,{productId:id,to:warehouse,qty:Number(data.stock),date:maintenanceDate(),type:'Existencia inicial'});if(['services','invoices'].includes(ref.c))maintenanceReminder(v.records,ref.c==='services'?'service':'invoice',id,v.records[ref.c][id],maintenanceDate());if(ref.c==='expenses'&&data.receipt&&new TextEncoder().encode(JSON.stringify(snapshot(v))).length>10000000)throw Error('La base se acerca al límite de almacenamiento. Guarda el gasto sin foto y conserva el recibo aparte.');});notify(ref.c);if(ref.c==='inventory')notify('stockMovements');if(['services','invoices'].includes(ref.c))notify('followups');return {id};}
 export async function updateDoc(ref,data){check(ref.c);await transact(true,v=>{if(!Object.hasOwn(v.records[ref.c],ref.id))throw new Error('Registro no encontrado');const old=v.records[ref.c][ref.id];const current=v.records[ref.c][ref.id]={...old,...clone(data)};if(ref.c==='services'&&['Completado','Completada','Facturado'].includes(current.status)&&!['Completado','Completada','Facturado'].includes(old.status)){current.completedAt=current.completedAt||maintenanceDate();maintenanceReminder(v.records,'service',ref.id,current,maintenanceDate());}if(ref.c==='invoices')maintenanceReminder(v.records,'invoice',ref.id,current,maintenanceDate());});notify(ref.c);if(['services','invoices'].includes(ref.c))notify('followups');}
 export async function deleteDoc(ref){check(ref.c);await transact(true,v=>{delete v.records[ref.c][ref.id];});notify(ref.c);}
 export async function nextInvoiceNumber(_db,_uid,_invoices,date){const year=String(date||new Date().toISOString()).slice(0,4);if(!/^\d{4}$/.test(year))throw new Error('Fecha inválida');return transact(true,v=>{const prefix='FAC-'+year+'-';const max=Object.values(v.records.invoices).reduce((m,x)=>String(x.number||'').startsWith(prefix)?Math.max(m,Number(x.number.slice(prefix.length))||0):m,0);const next=Math.max(max,v.sequences[year]||0)+1;v.sequences[year]=next;return prefix+String(next).padStart(4,'0');});}
@@ -95,30 +96,117 @@ export async function recordInvoicePayment(id, { date, method, amount, note = ''
 
 const cents=v=>Math.round(Number(v)*100);
 const validMoney=v=>Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=10000000&&Number.isSafeInteger(cents(v));
+function stockLocation(records, location = warehouse) {
+ if (location !== warehouse && !Object.hasOwn(records.stockLocations, location)) throw Error('Selecciona una ubicación de inventario válida.');
+ return location;
+}
+function validQuantity(value) {
+ return Number.isFinite(value) && value >= .001 && value <= 1000000 && Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-7;
+}
+function logStock(records, movement) {
+ records.stockMovements[crypto.randomUUID()] = { ...movement, createdAt: serverTimestamp() };
+}
+export async function moveStock({ productId, from, to, qty, date, reason }) {
+ await transact(true, v => {
+  const { records } = v;
+  const product = records.inventory[productId];
+  if (!product || !from || !to || from === to || !validQuantity(qty) || qty > stockAt(product, from)) {
+   throw Error('Revisa el producto, las ubicaciones y la cantidad disponible.');
+  }
+  stockLocation(records, from);
+  stockLocation(records, to);
+  adjustStock(product, from, -qty);
+  adjustStock(product, to, qty);
+  logStock(records, { productId, from, to, qty, date, reason, type: 'Traslado' });
+ });
+ notify('inventory');
+ notify('stockMovements');
+}
+export async function returnStock(usageId, date, requested, note) {
+ const applied = await transact(true, v => {
+  const { records } = v;
+  const usage = records.stockUsage[usageId];
+  const product = usage && records.inventory[usage.productId];
+  if (!product || !validQuantity(requested) || requested + Number(usage.returnedQty || 0) > usage.qty + 1e-9) {
+   throw Error('La devolución excede la cantidad disponible para devolver.');
+  }
+  const location = stockLocation(records, usage.location);
+  const returned = Math.round((Number(usage.returnedQty || 0) + requested) * 1000) / 1000;
+  const cost = Math.round(cents(usage.cost) * returned / usage.qty);
+  const returnedCost = (cost - cents(usage.returnedCost || 0)) / 100;
+  const previousStock = Number(product.stock || 0);
+  const previousValue = previousStock * Number(product.avgCost || 0);
+  usage.returnedQty = returned;
+  usage.returnedCost = cost / 100;
+  adjustStock(product, location, requested);
+  product.avgCost = Math.round((previousValue + returnedCost) / product.stock * 10000) / 10000;
+  logStock(records, { productId: usage.productId, to: location, qty: requested, date, type: 'Devolución', reason: note, invoiceId: usage.invoiceId });
+  return requested;
+ });
+ notify('inventory');
+ notify('stockUsage');
+ notify('stockMovements');
+ return applied;
+}
+
+export async function savePurchaseOrder(input) {
+ const id = crypto.randomUUID();
+ const number = await transact(true, v => {
+  const { records } = v;
+  if (!records.suppliers[input.supplierId] || !input.description || !validQuantity(input.qty) || !validMoney(input.unitPrice) || !input.date) {
+   throw Error('Revisa el suplidor, la descripción, la cantidad y el costo.');
+  }
+  const next = Math.max(0, ...Object.values(records.purchaseOrders).map(order => Number(order.number) || 0)) + 1;
+  records.purchaseOrders[id] = { ...clone(input), number: next, status: 'Pendiente', createdAt: serverTimestamp() };
+  return next;
+ });
+ notify('purchaseOrders');
+ return { id, number };
+}
+
 export async function savePurchase(p){
  const id=crypto.randomUUID();
  await transact(true,v=>{
   if(!v.records.suppliers[p.supplierId])throw Error('Selecciona un suplidor válido.');
+  const order = p.purchaseOrderId ? v.records.purchaseOrders[p.purchaseOrderId] : null;
+  if (p.purchaseOrderId && (!order || order.status !== 'Pendiente' || order.supplierId !== p.supplierId)) {
+   throw Error('La orden ya fue recibida o no corresponde al suplidor.');
+  }
   if(!validMoney(p.subtotal)||!validMoney(p.tax)||cents(p.subtotal)<=0||!validMoney(p.total)||cents(p.total)!==cents(p.subtotal)+cents(p.tax))throw Error('Importes de compra inválidos.');
   if(p.productId){
    const item=v.records.inventory[p.productId],qty=Number(p.qty);
-   if(!item||!Number.isFinite(qty)||qty<=0||qty>1000000)throw Error('Producto o cantidad inválidos.');
+   if(!item||!validQuantity(qty))throw Error('Producto o cantidad inválidos.');
    if(p.invoiceId)throw Error('Una compra de inventario no puede cargarse directamente a una factura.');
    const stock=Number(item.stock||0),cost=Number(item.avgCost||0);if(stock<0||!Number.isFinite(stock)||!validMoney(cost))throw Error('Inventario inválido.');
-   item.avgCost=Math.round(((stock*cost+Number(p.total))/(stock+qty))*10000)/10000;item.stock=Math.round((stock+qty)*1000)/1000;
+   item.avgCost=Math.round(((stock*cost+Number(p.total))/(stock+qty))*10000)/10000;const to = stockLocation(v.records, p.location);
+   adjustStock(item, to, qty);
+   logStock(v.records, { productId: p.productId, to, qty, date: p.date, type: 'Compra', purchaseId: id });
   }
   if(p.invoiceId&&!v.records.invoices[p.invoiceId])throw Error('Factura no encontrada.');
   v.records.purchases[id]=clone(p);
+  if (order) Object.assign(order,{ status:'Recibida', purchaseId:id, receivedDate:p.date });
+  if (p.original) ensureFieldStorage(v);
   if(p.paid){const pid=crypto.randomUUID();v.records.purchasePayments[pid]={purchaseId:id,date:p.date,amount:p.total,method:p.method||'Otro',createdAt:serverTimestamp()};}
- });for(const c of ['purchases','purchasePayments','inventory'])notify(c);return {id};
+ });for(const c of ['purchases','purchasePayments','inventory','stockMovements','purchaseOrders'])notify(c);return {id};
 }
 export async function payPurchase(id,amount,date,method){
  await transact(true,v=>{const p=v.records.purchases[id];if(!p)throw Error('Compra no encontrada.');const paid=Object.values(v.records.purchasePayments).filter(x=>x.purchaseId===id).reduce((a,x)=>a+cents(x.amount),0);const n=cents(amount);if(!validMoney(amount)||n<=0||n>cents(p.total)-paid)throw Error('El pago supera el balance o no es válido.');v.records.purchasePayments[crypto.randomUUID()]={purchaseId:id,amount:n/100,date,method,createdAt:serverTimestamp()};});notify('purchasePayments');
 }
-export async function useStock({productId,invoiceId,qty,date}){
- await transact(true,v=>{const item=v.records.inventory[productId],inv=v.records.invoices[invoiceId];qty=Number(qty);if(!item||!inv||['Cancelada','Borrador'].includes(inv.status)||!Number.isFinite(qty)||qty<=0||qty>Number(item.stock)||!validMoney(item.avgCost))throw Error('Factura, cantidad o existencia inválida.');
- const cost=cents(qty*Number(item.avgCost))/100;item.stock=Math.round((Number(item.stock)-qty)*1000)/1000;v.records.stockUsage[crypto.randomUUID()]={productId,invoiceId,qty,date,cost,productName:item.name,createdAt:serverTimestamp()};
- });notify('inventory');notify('stockUsage');
+export async function useStock({ productId, invoiceId, qty, date, location = warehouse }) {
+ await transact(true, v => {
+  const { records } = v;
+  const item = records.inventory[productId], invoice = records.invoices[invoiceId];
+  stockLocation(records, location);
+  if (!item || !invoice || ['Cancelada','Borrador'].includes(invoice.status) || !validQuantity(qty) || qty > stockAt(item, location) || !validMoney(item.avgCost)) {
+   throw Error('Factura, cantidad o existencia inválida.');
+  }
+  const cost = cents(qty * Number(item.avgCost)) / 100;
+  const usageId = crypto.randomUUID();
+  adjustStock(item, location, -qty);
+  records.stockUsage[usageId] = { productId, invoiceId, qty, date, location, cost, productName: item.name, createdAt: serverTimestamp() };
+  logStock(records, { productId, invoiceId, usageId, qty, date, from: location, type: 'Consumo' });
+ });
+ for (const c of ['inventory','stockUsage','stockMovements']) notify(c);
 }
 
 export async function finishMaintenanceFollowup(id,day){const changed=await transact(true,v=>completeMaintenance(v.records,id,day));if(changed)notify('followups');return changed;}
@@ -139,6 +227,28 @@ export async function saveEquipment(input, existingId = '') {
  return id;
 }
 
+export async function saveMaintenanceContract(input, existingId = '') {
+ const id = existingId || crypto.randomUUID();
+ await transact(true, v => {
+  const { records } = v;
+  if (!records.clients[input.clientId] || !input.name || !input.start || input.end < input.start ||
+   !Number.isInteger(input.visits) || input.visits < 1 || input.visits > 120 ||
+   !Number.isInteger(input.interval) || input.interval < 1 || input.interval > 120 ||
+   !input.assetIds.length || input.assetIds.some(assetId => records.assets[assetId]?.clientId !== input.clientId)) {
+   throw Error('Revisa la vigencia, los equipos y las visitas del contrato.');
+  }
+  const previous = records.contracts[id];
+  if (existingId && (!previous || previous.type !== 'maintenance')) throw Error('El contrato ya no está disponible.');
+  const covered = Object.values(records.fieldReports).filter(report => report.contractId === id);
+  if (covered.some(report => !input.assetIds.includes(report.assetId) || report.date < input.start || report.date > input.end)) {
+   throw Error('La vigencia y los equipos deben incluir las visitas ya registradas.');
+  }
+  records.contracts[id] = { ...previous, ...clone(input), type: 'maintenance', createdAt: previous?.createdAt || serverTimestamp(), updatedAt: serverTimestamp() };
+ });
+ notify('contracts');
+ return id;
+}
+
 export async function saveFieldReport(input, existingId = '') {
  const id = existingId || crypto.randomUUID();
  await transact(true, v => {
@@ -151,6 +261,19 @@ export async function saveFieldReport(input, existingId = '') {
   if (input.serviceId && (!work || work.clientId !== asset.clientId)) throw Error('El trabajo y el equipo deben pertenecer al mismo cliente.');
   if (work && Object.entries(records.fieldReports).some(([key, report]) => key !== id && report.serviceId === input.serviceId && report.assetId === input.assetId)) {
    throw Error('Ya hay un informe de este equipo para el trabajo. Ábrelo desde el expediente.');
+  }
+  if (input.contractId) {
+   const contract = records.contracts[input.contractId];
+   if (contract?.type !== 'maintenance' || contract.clientId !== asset.clientId || !contract.assetIds.includes(input.assetId) ||
+    input.date < contract.start || input.date > contract.end || maintenanceKind(input) !== 'Mantenimiento') {
+    throw Error('El contrato no cubre este equipo, fecha o tipo de visita.');
+   }
+   const visitKey = input.serviceId || input.date;
+   const visits = new Set(Object.entries(records.fieldReports)
+    .filter(([key, report]) => key !== id && report.contractId === input.contractId)
+    .map(([, report]) => report.serviceId || report.date));
+   visits.add(visitKey);
+   if (visits.size > contract.visits) throw Error('El contrato ya utilizó todas sus visitas incluidas.');
   }
   const { location, address, brand, model, serial, btu, refrigerant } = asset;
   const report = {
