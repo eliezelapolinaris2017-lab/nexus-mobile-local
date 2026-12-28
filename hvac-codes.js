@@ -1,3 +1,4 @@
+import { HVAC_EXPANDED } from './hvac-codes-expanded.js';
 export const HVAC_CODES=[
   {
     "brand": "Midea",
@@ -1215,27 +1216,55 @@ export const HVAC_CODES=[
     "meaning": "Conflicto de modo entre unidades",
     "source": "https://www.lg.com/us/support/help-library/lg-air-conditioner-guide-to-error-codes-CT10000014-20155047719306"
   }
+,
+  ...HVAC_EXPANDED
 ];
 export const CHECKS={"Tarjetas":"Inspeccionar conexiones, humedad y alimentación según el diagrama antes de condenar la PCB.","Comunicación":"Verificar compatibilidad, cableado y terminales según el esquema; descartar pérdida de alimentación.","Electricidad":"Comparar la alimentación con la placa y el manual; no rearmar repetidamente el breaker.","Ventiladores":"Con el equipo aislado, revisar obstrucciones, giro libre y conectores; seguir pruebas del fabricante.","Sensores":"Comprobar conectores y resistencia frente a la tabla temperatura/ohmios del modelo, con alimentación aislada.","Refrigerante":"Comprobar flujo de aire, temperaturas y condiciones de operación; confirmar presión y carga según el manual. No añadir refrigerante solo por el código.","Inverter":"Aislar alimentación, respetar descarga de capacitores y seguir pruebas del fabricante. No puentear protecciones.","Compresor":"Revisar condiciones térmicas y eléctricas siguiendo el procedimiento del modelo; no forzar arranque.","Drenaje":"Revisar bandeja, drenaje, flotador y bomba según configuración.","Instalación":"Contrastar modelo, capacidad, conexiones y configuración con los manuales de ambas unidades.","Estado":"Confirmar que la indicación corresponde al modo normal del equipo antes de intervenir."};
 
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const compact=s=>normalize(s).replace(/[^a-z0-9]/g,'');
-export function searchHvac(query='',brand='',category=''){
+export function searchHvac(query='',brand='',category='',series=''){
  const q=normalize(query).trim(),compactQuery=compact(q);
- return HVAC_CODES.filter(r=>(!brand||r.brand===brand)&&(!category||r.category===category)&&(!q||q.split(/\s+/).every(t=>normalize([r.code,r.brand,r.series,r.category,r.meaning,CHECKS[r.category]].join(' ')).includes(t))||compact(r.code)===compactQuery||compact(r.code).startsWith(compactQuery))).sort((a,b)=>(compact(b.code)===compactQuery)-(compact(a.code)===compactQuery));
+ const scope=HVAC_CODES.filter(r=>(!brand||r.brand===brand)&&(!category||r.category===category)&&(!series||r.series===series));
+ if(!q)return scope;
+ if(!compactQuery)return [];
+ // Un código completo es exacto. F0 (cero) y Fo (letra o) nunca se mezclan.
+ const exact=scope.filter(r=>compact(r.code)===compactQuery);
+ if(exact.length)return exact;
+ const tokens=q.split(/\s+/);
+ const tokenCodes=new Set(scope.map(r=>compact(r.code)));
+ const matched=scope.filter(r=>{
+   const hay=normalize([r.code,r.brand,r.series,r.category,r.meaning,r.checks||'',CHECKS[r.category]].join(' '));
+   return tokens.every(t=>tokenCodes.has(compact(t))?compact(r.code)===compact(t):hay.includes(t))||compact(r.code).startsWith(compactQuery);
+ });
+ return matched;
 }
 export function setupHvac($,esc){
- const select=(id,vals)=>{for(const v of vals)$(id).add(new Option(v,v));};
- select('hvacBrand',[...new Set(HVAC_CODES.map(x=>x.brand))].sort());
- select('hvacCategory',[...new Set(HVAC_CODES.map(x=>x.category))].sort());
+ const ids=['hvacQuery','hvacBrand','hvacSeries','hvacCategory'];
+ const select=(id,vals,placeholder)=>{
+   const el=$(id);const selected=el.value;
+   if(placeholder!==undefined)el.replaceChildren(new Option(placeholder,''));
+   for(const v of vals)el.add(new Option(v,v));
+   if(vals.includes(selected))el.value=selected;
+ };
+ const sortedUnique=values=>[...new Set(values)].sort((a,b)=>a.localeCompare(b,'es'));
+ select('hvacBrand',sortedUnique(HVAC_CODES.map(x=>x.brand)));
+ select('hvacCategory',sortedUnique(HVAC_CODES.map(x=>x.category)));
+ const refreshSeries=()=>{
+   const brand=$('hvacBrand').value;
+   const series=sortedUnique(HVAC_CODES.filter(r=>!brand||r.brand===brand).map(r=>r.series));
+   select('hvacSeries',series,'Todas las series');
+ };
+ refreshSeries();
  let limit=25;
  function render(){
- const items=searchHvac($('hvacQuery').value,$('hvacBrand').value,$('hvacCategory').value);$('hvacCount').textContent=items.length+' coincidencias de '+HVAC_CODES.length+' referencias';
- $('hvacResults').innerHTML=items.length?items.slice(0,limit).map(r=>'<article class="hvac-record"><div class="hvac-record-head"><strong class="hvac-code">'+esc(r.code)+'</strong><div><b>'+esc(r.brand)+'</b><small>'+esc(r.series)+'</small></div></div><p class="hvac-meaning">'+esc(r.meaning)+'</p><small class="hvac-tag">'+esc(r.category)+'</small><details><summary>Comprobaciones orientativas</summary><p>'+esc(CHECKS[r.category])+'</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">Consultar referencia técnica</a></details></article>').join(''):'<div class="empty">No se encontró el código. Confirma la marca y el modelo exactos; no adivines su significado.</div>';
+ const items=searchHvac($('hvacQuery').value,$('hvacBrand').value,$('hvacCategory').value,$('hvacSeries').value);
+ $('hvacCount').textContent=items.length+' coincidencias de '+HVAC_CODES.length+' referencias · '+new Set(HVAC_CODES.map(x=>x.brand)).size+' marcas';
+ $('hvacResults').innerHTML=items.length?items.slice(0,limit).map(r=>'<article class="hvac-record"><div class="hvac-record-head"><strong class="hvac-code">'+esc(r.code)+'</strong><div><b>'+esc(r.brand)+'</b><small>'+esc(r.series)+'</small></div></div><p class="hvac-meaning">'+esc(r.meaning)+'</p><small class="hvac-tag">'+esc(r.category)+'</small><details'+(r.checks?' open':'')+'><summary>Comprobaciones orientativas</summary><p>'+esc(r.checks||CHECKS[r.category])+'</p><a href="'+esc(r.source)+'" target="_blank" rel="noopener noreferrer">Consultar referencia técnica</a></details></article>').join(''):'<div class="empty">No se encontró el código. Revisa los filtros, la marca y el modelo exactos; no adivines su significado.</div>';
  $('hvacMore').hidden=items.length<=limit;
  }
- for(const id of ['hvacQuery','hvacBrand','hvacCategory'])$(id).addEventListener(id==='hvacQuery'?'input':'change',()=>{limit=25;render();});
- $('hvacClear').addEventListener('click',()=>{for(const id of ['hvacQuery','hvacBrand','hvacCategory'])$(id).value='';limit=25;render();});
+ for(const id of ids)$(id).addEventListener(id==='hvacQuery'?'input':'change',()=>{if(id==='hvacBrand')refreshSeries();limit=25;render();});
+ $('hvacClear').addEventListener('click',()=>{for(const id of ids)$(id).value='';refreshSeries();limit=25;render();});
  $('hvacMore').addEventListener('click',()=>{limit+=25;render();});
  render();
 }

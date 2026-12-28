@@ -15,7 +15,7 @@ import { createQuotes } from './quotes.js';
 import { createContracts } from './contracts.js';
 import { createFieldWork } from './field-work.js';
 import {maintenanceKind,maintenanceMessage,addMonthsClamped} from './maintenance.js';
-const APP_VERSION = 'NOVA 3.2.2 HVAC';
+const APP_VERSION = 'NOVA 3.4.0 HVAC';
 let deferredInstallPrompt = null;
 let updateWaiting = null;
 let currentFilter = 'all';

@@ -18,7 +18,8 @@
 #mobileApp .nova-mark{background:#144a65!important}
 #mobileApp #mHvac [hidden]{display:none!important}
 #mobileApp .hvac-search{display:grid;gap:10px;margin:14px 0}
-#mobileApp .hvac-search input,#mobileApp .hvac-search select{min-height:48px;font-size:16px!important}
+#mobileApp .hvac-search label{min-width:0;display:grid;gap:5px}
+#mobileApp .hvac-search input,#mobileApp .hvac-search select{min-height:48px;font-size:16px!important;min-width:0;width:100%;max-width:100%}
 .hvac-disclaimer{background:#f1f5f8;border:1px solid #d8e2eb;border-radius:12px;padding:12px;color:#344b5c;font-size:13px!important;line-height:1.5}
 .hvac-disclaimer b{display:block;margin-bottom:3px}
 #hvacCount{font-size:14px;font-weight:750;color:#3b576a;margin:14px 0}
