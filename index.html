@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="hvac.css" />
   <link rel="stylesheet" href="refrigerants.css" />
   <link rel="stylesheet" href="field-work.css" />
+  <link rel="stylesheet" href="desktop.css" />
 
 </head>
 <body>
@@ -583,6 +584,7 @@
 
   <script src="vendor/jspdf.umd.min.js"></script>
   <script type="module">
+  import('./desktop.js').then(m=>m.setupDesktop()).catch(err=>console.warn('Nova Desktop',err));
   import('./mobile.js').catch(err=>{
     const msg=document.getElementById('mobileAuthMsg');
     if(msg)msg.textContent='No se pudo iniciar la aplicación. Pulsa Reintentar carga.';

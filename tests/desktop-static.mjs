@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const [html,js,css,sw]=await Promise.all(['index.html','desktop.js','desktop.css','sw.js'].map(p=>readFile(new URL('../'+p,import.meta.url),'utf8')));
+const targets=[...js.matchAll(/\['(m[A-Za-z]+)','[^']+'\]/g)].map(m=>m[1]);
+targets.push('mInvoice');
+const sections=[...html.matchAll(/<section id="(m[A-Za-z]+)" class="mobile-view/g)].map(m=>m[1]);
+assert.equal(targets.length,22);
+assert.equal(new Set(targets).size,22);
+for(const id of targets)assert.ok(sections.includes(id),'Destino inexistente: '+id);
+assert.ok(html.includes('href="desktop.css"')&&html.includes("import('./desktop.js')"));
+assert.ok(sw.includes("'./desktop.css'")&&sw.includes("'./desktop.js'"));
+assert.ok(css.includes('@media screen and (min-width:1080px)')&&css.includes('html.nova-desktop'));
+assert.doesNotMatch(js,/indexedDB|localStorage|sessionStorage|\bfetch\(|supabase/);
+console.log('Desktop: 22 destinos existentes; caché y estilos aislados; sin nuevo almacenamiento ni red.');
