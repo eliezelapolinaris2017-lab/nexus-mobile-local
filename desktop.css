@@ -1,0 +1,111 @@
+/* Desktop is strictly opt-in by viewport and isolated from the mobile layout. */
+@media screen and (min-width:1080px) {
+  html.nova-desktop {
+    --desk-sidebar: 244px;
+    --desk-bg: #f4f6fa;
+    --desk-ink: #182940;
+    --desk-accent: #6756d6;
+    --desk-border: #e1e6ef;
+  }
+  html.nova-desktop body {background:var(--desk-bg);}
+  html.nova-desktop #mobileApp.mobile-app {
+    width:calc(100% - var(--desk-sidebar))!important;
+    max-width:none!important;
+    margin:0 0 0 var(--desk-sidebar)!important;
+    padding:0 30px 48px!important;
+    min-height:100vh;
+    overflow:visible!important;
+    background:var(--desk-bg)!important;
+  }
+  html.nova-desktop #mobileApp .mobile-tabs {display:none!important;}
+  html.nova-desktop #mobileApp .mobile-top {
+    min-height:76px;
+    margin:0 -30px 26px!important;
+    padding:13px 30px!important;
+    background:#fff!important;
+    border-bottom:1px solid var(--desk-border)!important;
+    border-radius:0!important;
+  }
+  html.nova-desktop #mobileApp .nova-brand-copy h1#mobileBusiness {font-size:20px!important;}
+  html.nova-desktop #mobileApp .nova-brand-copy p {display:block!important;font-size:12px!important;font-weight:500!important;}
+  html.nova-desktop #mobileApp .nova-header-actions {gap:10px;}
+  html.nova-desktop #mobileApp .nova-header-actions #mobileSync {
+    max-width:260px!important;font-size:12px!important;padding:9px 11px!important;
+  }
+  #mobileApp button.desktop-mode-toggle {
+    min-height:38px!important;padding:7px 11px!important;
+    font-size:12px!important;white-space:nowrap;
+  }
+  .desktop-sidebar {
+    position:fixed;inset:0 auto 0 0;width:var(--desk-sidebar);
+    z-index:45;
+    display:flex;flex-direction:column;gap:16px;
+    padding:20px 14px 14px;
+    overflow:hidden;
+    background:linear-gradient(160deg,#192841,#18243b 62%,#232b50);
+    color:#e6edf6;
+    border-right:1px solid #31415c;
+  }
+  .desktop-brand {display:flex;align-items:center;gap:11px;padding:0 8px 4px;}
+  .desktop-brand img {width:40px;height:40px;border-radius:11px;object-fit:contain;flex:none;}
+  .desktop-brand-text {display:grid;gap:2px;min-width:0;}
+  .desktop-brand-text strong {font-size:18px;letter-spacing:-.035em;color:#fff;}
+  .desktop-brand-text small {font-size:12px;color:#b8c5dc;}
+  .desktop-nav {overflow:auto;scrollbar-width:thin;scrollbar-color:#526482 transparent;padding:0 3px 18px;min-height:0;}
+  .desktop-nav-group {display:grid;gap:3px;margin:0 0 14px;}
+  .desktop-nav-heading {padding:0 10px 5px;color:#9eb0c9;font-size:11px;font-weight:700;letter-spacing:.02em;}
+  html.nova-desktop #mobileApp .desktop-nav-button {
+    display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;
+    text-align:left;width:100%;min-height:37px!important;gap:10px!important;
+    padding:8px 10px!important;
+    border:1px solid transparent!important;border-radius:8px!important;
+    background:transparent!important;color:#e4ebf7!important;
+    font-size:13px!important;font-weight:550!important;box-shadow:none!important;
+    cursor:pointer;white-space:normal;line-height:1.25;
+  }
+  .desktop-nav-button svg,.desktop-icon-fallback {width:18px!important;height:18px!important;flex:0 0 18px!important;color:#bac8e0;display:block;}
+  html.nova-desktop #mobileApp .desktop-nav-button:hover {background:#ffffff0d!important;}
+  html.nova-desktop #mobileApp .desktop-nav-button[aria-current=page] {
+    background:#ffffff17!important;border-color:#ffffff25!important;color:#fff!important;font-weight:750!important;
+  }
+  .desktop-nav-button[aria-current=page] svg {color:#c4b6ff;}
+  html.nova-desktop #mobileApp .desktop-new-invoice {
+    background:linear-gradient(135deg,#745ee5,#5949c8)!important;border:1px solid #8f83ff!important;
+    min-height:43px!important;color:#fff!important;font-weight:700!important;
+    justify-content:center!important;
+  }
+  .desktop-new-invoice svg {color:#fff;}
+  html.nova-desktop #mobileApp .desktop-new-invoice:hover {background:#6c58dd!important;}
+  html.nova-desktop #mobileApp .mobile-view.active {max-width:1550px;margin:0 auto;animation:none;}
+  html.nova-desktop #mobileApp .field-heading {margin:0 0 22px;}
+  html.nova-desktop #mobileApp .field-heading h2 {font-size:32px!important;line-height:1.15!important;}
+  html.nova-desktop #mobileApp #mDashboard.active {
+    display:grid;grid-template-columns:repeat(12,minmax(0,1fr));align-items:stretch;
+    gap:16px;
+  }
+  html.nova-desktop #mobileApp #mDashboard > * {min-width:0;margin:0!important;grid-column:1/-1;}
+  html.nova-desktop #mobileApp #mDashboard .nova-intro {grid-column:1/-1;align-items:center;}
+  html.nova-desktop #mobileApp #mDashboard .nova-intro h2 {font-size:34px;letter-spacing:-.04em;}
+  html.nova-desktop #mobileApp #mDashboard .nova-date {margin-top:0;}
+  html.nova-desktop #mobileApp #mDashboard .nova-balance {grid-column:span 5;border-radius:18px!important;min-height:180px;padding:19px!important;}
+  html.nova-desktop #mobileApp #mDashboard .nova-balance h2 {font-size:clamp(29px,3.0vw,44px)!important;}
+  html.nova-desktop #mobileApp #mDashboard .nova-metrics {grid-column:span 7;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;}
+  html.nova-desktop #mobileApp #mDashboard .nova-metric {min-height:83px!important;border-radius:14px!important;}
+  html.nova-desktop #mobileApp #mDashboard .fin-dashboard-link {grid-column:span 5;align-self:stretch;}
+  html.nova-desktop #mobileApp #mDashboard .nova-alert-preview {grid-column:span 7;border-radius:16px;}
+  html.nova-desktop #mobileApp #mDashboard .nova-tiles {grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important;}
+  html.nova-desktop #mobileApp #mDashboard .nova-tiles button {min-height:106px!important;border-radius:15px!important;}
+  html.nova-desktop #mobileApp #mDashboard > .mobile-card {grid-column:span 6;}
+  html.nova-desktop #mobileApp .mobile-card,html.nova-desktop #mobileApp .row-card {border-radius:15px!important;}
+  html.nova-desktop #mobileApp .mobile-list {gap:9px!important;}
+  html.nova-desktop #mobileApp .mobile-list .row-card {padding:15px!important;}
+  html.nova-desktop #mobileApp .mobile-list .actions button,
+  html.nova-desktop #mobileApp .mobile-list .actions a {flex:0 1 auto;}
+  html.nova-desktop #mobileApp .mobile-form:not(.invoice-pro-form) {max-width:900px;}
+  html.nova-desktop #mobileApp #mMore .tool-grid {grid-template-columns:repeat(4,minmax(0,1fr))!important;}
+  html.nova-desktop #mobileApp .mobile-notice {bottom:22px!important;}
+}
+@media screen and (min-width:1360px) {
+  html.nova-desktop #mobileApp #mDashboard .nova-tiles {grid-template-columns:repeat(6,minmax(0,1fr))!important;}
+}
+@media print { .desktop-sidebar,.desktop-mode-toggle {display:none!important;} }
